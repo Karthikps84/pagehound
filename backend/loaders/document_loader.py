@@ -29,7 +29,6 @@ from pathlib import Path
 from langchain_core.documents import Document
 from langchain_community.document_loaders import (
     Docx2txtLoader,
-    UnstructuredExcelLoader,
     CSVLoader,
     UnstructuredPowerPointLoader,
     TextLoader,
@@ -263,10 +262,38 @@ def _load_image(path: Path) -> list[Document]:
     )]
 
 
+class ExcelLoader:
+    """One document per row, labelled with its column names (the shape CSVLoader produces)."""
+
+    def __init__(self, path: str):
+        self.path = path
+
+    def load(self) -> list[Document]:
+        import pandas as pd
+
+        docs = []
+        for sheet, df in pd.read_excel(self.path, sheet_name=None, header=None, dtype=object).items():
+            rows = [[None if pd.isna(v) else v for v in row] for row in df.itertuples(index=False)]
+            rows = [row for row in rows if any(v is not None for v in row)]
+            if len(rows) == 1:  # a lone note, not a header with data under it
+                texts = [" ".join(str(v) for v in rows[0] if v is not None)]
+            else:
+                header, *body = rows or [[]]
+                texts = [
+                    "\n".join(f"{h}: {v}" if h is not None else str(v) for h, v in zip(header, row) if v is not None)
+                    for row in body
+                ]
+            docs += [
+                Document(page_content=f"Sheet: {sheet}\n{t}", metadata={"source": self.path, "sheet": sheet})
+                for t in texts
+            ]
+        return docs
+
+
 SIMPLE_LOADER_MAP: dict[str, type] = {
     ".docx": Docx2txtLoader,
-    ".xlsx": UnstructuredExcelLoader,
-    ".xls":  UnstructuredExcelLoader,
+    ".xlsx": ExcelLoader,
+    ".xls":  ExcelLoader,
     ".csv":  CSVLoader,
     ".pptx": UnstructuredPowerPointLoader,
     ".txt":  TextLoader,
