@@ -11,6 +11,16 @@ updates:
     directory: /frontend
     schedule:
       interval: monthly
+    ignore:
+      # typescript-eslint does not support TypeScript 7 yet
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # the plugins in eslint-config-next do not support ESLint 10 yet
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+      # keep Node types in line with the Node version we run
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       npm:
         patterns: ["*"]
