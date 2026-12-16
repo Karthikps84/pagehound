@@ -60,7 +60,11 @@ class HybridFusion:
     @staticmethod
     def merge(dense_scored: list, sparse_docs: list, top_k: int) -> list:
         if sparse_docs:
-            return reciprocal_rank_fusion(dense_scored, sparse_docs)[:top_k]
+            fused = reciprocal_rank_fusion(dense_scored, sparse_docs)
+            if config.USE_MMR:
+                # Rank as relevance: raw RRF scores (~0.03) would be swamped by the similarity penalty.
+                return mmr_filter([(d, 1 - i / len(fused)) for i, d in enumerate(fused)], k=top_k)
+            return fused[:top_k]
         if config.USE_MMR:
             return mmr_filter(dense_scored, k=top_k)
         return [doc for doc, _ in dense_scored][:top_k]

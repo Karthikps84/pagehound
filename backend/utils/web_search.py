@@ -32,17 +32,21 @@ def _get_api_key() -> str:
 
 
 def web_search(query: str, num_results: int = 5) -> list[dict]:
-    resp = requests.post(
-        SERPER_URL,
-        headers={
-            "X-API-KEY": _get_api_key(),
-            "Content-Type": "application/json",
-        },
-        json={"q": query, "num": num_results},
-        timeout=15,
-    )
-    resp.raise_for_status()
-    data = resp.json()
+    try:
+        resp = requests.post(
+            SERPER_URL,
+            headers={
+                "X-API-KEY": _get_api_key(),
+                "Content-Type": "application/json",
+            },
+            json={"q": query, "num": num_results},
+            timeout=15,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+    except (EnvironmentError, ValueError) as exc:  # requests' exceptions subclass IOError == EnvironmentError
+        logger.warning(f"Web search unavailable: {exc}")
+        return []
 
     formatted = []
 

@@ -49,3 +49,16 @@ def test_reciprocal_rank_fusion_no_duplicates(sample_docs):
     bm25_docs = [sample_docs[0]]
     fused = reciprocal_rank_fusion(dense_scored, bm25_docs)
     assert len(fused) == 1
+
+
+def test_mmr_runs_on_hybrid_results():
+    from langchain_core.documents import Document
+
+    from retriever.pipeline import HybridFusion
+
+    original = Document(page_content="the sprayer boom height is fifty centimetres above the crop")
+    near_duplicate = Document(page_content="the sprayer boom height is fifty centimetres above the canopy")
+    different = Document(page_content="isobus terminals talk over a can network")
+    dense = [(original, 0.9), (near_duplicate, 0.8), (different, 0.7)]
+
+    assert HybridFusion.merge(dense, [original, near_duplicate, different], top_k=2) == [original, different]

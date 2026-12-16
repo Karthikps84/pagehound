@@ -19,9 +19,9 @@ from __future__ import annotations
 
 import io
 import time
-from pathlib import Path
 
 from agents.base import BaseAgent
+from utils.uploads import resolve_data_file
 
 try:
     from ultralytics import YOLO
@@ -118,8 +118,8 @@ class VisionAnalysisAgent(BaseAgent):
         }
 
     def analyze_file(self, filename: str, data_dir) -> dict:
-        path = Path(data_dir) / filename
-        if not path.exists():
+        path = resolve_data_file(filename, data_dir)
+        if path is None:
             return {"success": False, "answer": f"File not found: {filename}",
                      "sources": [filename], "route": "vision_analysis", "dataframe": None}
         return self.analyze_bytes(path.read_bytes(), source_label=filename)

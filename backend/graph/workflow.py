@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import time
 import warnings
+from dataclasses import replace
 from pathlib import Path
 
 import requests
@@ -254,27 +255,20 @@ class MultiAgentSystem:
 
         if step.agent == "image":
             files = state.target_files or self.retrieval.resolve_target_files(step.instruction, [], min_files=1)
-            target = files[0] if files else None
+            visual = config.IMAGE_EXTENSIONS | {".pdf"}
+            target = next((f for f in files if Path(f).suffix.lower() in visual), None)
             if not target:
-                return {
-                    "answer": "I need to know which document's image or figure you mean.",
-                    "sources": [],
-                    "route": "image",
-                    "context": "",
-                }
+                return self._dispatch_step(replace(step, agent="qa"), state)
             return self.image.answer_question(target, step.instruction)
 
         if step.agent == "vision_analysis":
+            files = state.target_files or self.retrieval.resolve_target_files(step.instruction, [], min_files=1)
+            target = next((f for f in files if Path(f).suffix.lower() in config.IMAGE_EXTENSIONS), None)
+            if not target:
+                return self._dispatch_step(replace(step, agent="qa"), state)
             if self.vision_analysis is None or not self.vision_analysis.available:
                 return {
                     "answer": "Object detection isn't available (ultralytics not installed on this deployment).",
-                    "sources": [], "route": "vision_analysis", "context": "", "dataframe": None,
-                }
-            files = state.target_files or self.retrieval.resolve_target_files(step.instruction, [], min_files=1)
-            target = files[0] if files else None
-            if not target:
-                return {
-                    "answer": "I need to know which image file to run detection on.",
                     "sources": [], "route": "vision_analysis", "context": "", "dataframe": None,
                 }
             result = self.vision_analysis.analyze_file(target, self.data_dir)
@@ -393,9 +387,11 @@ class MultiAgentSystem:
     def prepare_stream(self, question: str, target_files: list = None, forced_route: str = None, memory: MemoryAgent = None) -> dict:
         mem = memory or self.memory
         cache_key = self._response_key(question, forced_route, target_files)
-        cached = self.cache_manager.get_response(cache_key) or mem.cache_get(cache_key)
-        if cached:
-            return {"streamable": False, "cached": True, "result": cached}
+        if not mem.get_history():
+            cached = self.cache_manager.get_response(cache_key) or mem.cache_get(cache_key)
+            if cached:
+                mem.add_turn(question, cached["answer"])
+                return {"streamable": False, "cached": True, "result": cached}
 
         route = forced_route
         if not route:
@@ -458,7 +454,7 @@ class MultiAgentSystem:
             chain, inputs = chain_map[action]
             return {"streamable": True, "route": "code", "sources": [], "context": "", "chain": chain, "inputs": inputs}
 
-        if route in ("table", "image"):
+        if route in ("table", "image", "vision_analysis"):
             return {"streamable": False, "route": route}
 
         artifacts = self.retrieval.pipeline.retrieve(
@@ -530,10 +526,12 @@ class MultiAgentSystem:
             "token_usage": {},
             "confidence": (verification or {}).get("confidence"),
         }
+        cacheable = not mem.get_history()
         mem.add_turn(question, answer)
-        cache_key = self._response_key(question, forced_route, target_files)
-        mem.cache_set(cache_key, result)
-        self.cache_manager.set_response(cache_key, result)
+        if cacheable:
+            cache_key = self._response_key(question, forced_route, target_files)
+            mem.cache_set(cache_key, result)
+            self.cache_manager.set_response(cache_key, result)
         return result
 
     def answer_about_uploaded_image(self, image_bytes: bytes, question: str, mime: str = "image/png", memory: MemoryAgent = None) -> dict:
@@ -632,10 +630,13 @@ class MultiAgentSystem:
     def ask(self, question: str, target_files: list = None, forced_route: str = None, memory: MemoryAgent = None) -> dict:
         mem = memory or self.memory
         cache_key = self._response_key(question, forced_route, target_files)
-        cached = self.cache_manager.get_response(cache_key) or mem.cache_get(cache_key)
-        if cached:
-            logger.info("Response cache HIT.")
-            return cached
+        cacheable = not mem.get_history()
+        if cacheable:
+            cached = self.cache_manager.get_response(cache_key) or mem.cache_get(cache_key)
+            if cached:
+                logger.info("Response cache HIT.")
+                mem.add_turn(question, cached["answer"])
+                return cached
 
         shared = SharedAgentState(
             question=question,
@@ -668,7 +669,8 @@ class MultiAgentSystem:
         result = shared.to_result()
 
         mem.add_turn(question, result["answer"])
-        mem.cache_set(cache_key, result)
-        self.cache_manager.set_response(cache_key, result)
+        if cacheable:
+            mem.cache_set(cache_key, result)
+            self.cache_manager.set_response(cache_key, result)
         logger.info("ask() route=%s total=%.3fs", result.get("route"), shared.execution_time)
         return result

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from agents.base import BaseAgent
 from prompts.prompt_library import IMAGE_DESCRIBE_PROMPT, IMAGE_QA_PROMPT
+from utils.uploads import resolve_data_file
 
 try:
     import fitz  # PyMuPDF
@@ -45,8 +46,8 @@ class ImageAgent(BaseAgent):
         """Returns [{"page", "index", "xref", "standalone"}] for every image
         available in the file -- a single entry for a standalone image file,
         or one per embedded image for a PDF."""
-        path = self.data_dir / filename
-        if not path.exists():
+        path = resolve_data_file(filename, self.data_dir)
+        if path is None:
             return []
 
         if path.suffix.lower() in IMAGE_EXTENSIONS:
@@ -67,7 +68,9 @@ class ImageAgent(BaseAgent):
 
     def _extract_image_b64(self, filename: str, image_ref: dict) -> tuple[str, str]:
         """Returns (base64_data, mime_type)."""
-        path = self.data_dir / filename
+        path = resolve_data_file(filename, self.data_dir)
+        if path is None:
+            raise ValueError("File is not in the document library")
         if image_ref.get("standalone"):
             mime = mimetypes.guess_type(str(path))[0] or "image/png"
             return base64.b64encode(path.read_bytes()).decode(), mime

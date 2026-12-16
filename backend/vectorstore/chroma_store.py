@@ -58,15 +58,25 @@ class VectorStoreManager:
         except Exception:
             return None
 
-    def _save_hash(self, files: Optional[dict] = None):
+    def _save_hash(self, files: Optional[dict] = None, failed: frozenset | set = frozenset()):
+        files = self._current_manifest() if files is None else files
         with open(self._hash_file(), "w") as f:
             json.dump(
                 {
-                    "dataset_hash": compute_dataset_hash(self.data_dir),
-                    "files": self._current_manifest() if files is None else files,
+                    # An empty hash never matches, so the next initialize() retries the failed files.
+                    "dataset_hash": "" if failed else compute_dataset_hash(self.data_dir),
+                    "embedding_model": config.EMBEDDING_MODEL,
+                    "files": {n: v for n, v in files.items() if n not in failed},
                 },
                 f, indent=4,
             )
+
+    def _model_changed(self) -> bool:
+        try:
+            with open(self._hash_file()) as f:
+                return json.load(f).get("embedding_model") != config.EMBEDDING_MODEL
+        except Exception:
+            return True
 
     def _dataset_changed(self) -> bool:
         hash_file = self._hash_file()
@@ -128,15 +138,18 @@ class VectorStoreManager:
             collection_metadata={"hnsw:space": "cosine"},
         )
 
+        self.vectorstore.reset_collection()
         start = time.time()
-        self._embed_and_insert(chunks, on_progress=on_progress)
+        failed = self._embed_and_insert(chunks, on_progress=on_progress)
         report(92, f"Vector store built in {time.time() - start:.2f}s")
 
-        self._save_hash()
+        self._save_hash(failed=failed)
         report(100, "Index ready")
         return chunks  # caller (RetrievalAgent) uses this to build the BM25 index
 
-    def _embed_and_insert(self, chunks: list, batch_size: int = None, on_progress: ProgressFn = None):
+    def _embed_and_insert(self, chunks: list, batch_size: int = None, on_progress: ProgressFn = None) -> set:
+        """Returns the names of files that have chunks which could not be embedded or stored."""
+        failed: set = set()
         batch_size = batch_size or config.EMBED_BATCH_SIZE
         embed_workers = config.EMBED_WORKERS
         batches = [chunks[i: i + batch_size] for i in range(0, len(chunks), batch_size)]
@@ -177,8 +190,9 @@ class VectorStoreManager:
                     pct = 20 + int(70 * completed / len(batches))
                     on_progress(pct, f"Embedding batch {completed}/{len(batches)}...")
 
-        for result in batch_results:
+        for batch, result in zip(batches, batch_results):
             if result is None:
+                failed |= {d.metadata.get("source_file") for d in batch}
                 continue
             for sub_batch, vectors in result:
                 ids = [str(uuid.uuid4()) for _ in sub_batch]
@@ -193,6 +207,8 @@ class VectorStoreManager:
                         self.vectorstore.add_documents(sub_batch, ids=ids)
                     except Exception as e2:
                         logger.error(f"Insert fallback also failed: {e2}")
+                        failed |= {d.metadata.get("source_file") for d in sub_batch}
+        return failed
 
     # ── load ─────────────────────────────────────────────────────────────────
     def load_existing(self):
@@ -211,7 +227,11 @@ class VectorStoreManager:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         has_existing = self.storage_dir.exists() and any(self.storage_dir.iterdir())
 
-        if has_existing and not self._dataset_changed():
+        model_changed = has_existing and self._model_changed()
+        if model_changed:
+            logger.info("Embedding model changed. Rebuilding the index.")
+
+        if has_existing and not model_changed and not self._dataset_changed():
             logger.info("Dataset unchanged. Loading existing index.")
             if on_progress:
                 on_progress(30, "Loading existing index...")
@@ -220,7 +240,7 @@ class VectorStoreManager:
                 on_progress(100, "Index ready")
             return chunks
 
-        if not has_existing and not self._current_manifest():
+        if (not has_existing or model_changed) and not self._current_manifest():
             # Empty library (e.g. a brand-new user): start with an empty index.
             logger.info("No documents yet. Creating an empty index.")
             self.vectorstore = Chroma(
@@ -228,12 +248,13 @@ class VectorStoreManager:
                 persist_directory=str(self.storage_dir),
                 collection_metadata={"hnsw:space": "cosine"},
             )
+            self.vectorstore.reset_collection()
             self._save_hash({})
             if on_progress:
                 on_progress(100, "Index ready")
             return []
 
-        if has_existing:
+        if has_existing and not model_changed:
             try:
                 return self._sync_incremental(on_progress=on_progress)
             except Exception as e:
@@ -257,9 +278,11 @@ class VectorStoreManager:
         added = [n for n in current if n not in manifest]
         logger.info(f"Incremental sync: +{len(added)} new, ~{len(changed)} changed, -{len(removed)} removed")
 
-        for name in removed + changed:
+        # `added` too: a file that half-failed last time may have left some chunks behind.
+        for name in removed + changed + added:
             self.vectorstore._collection.delete(where={"source_file": name})
 
+        failed: set = set()
         to_index = added + changed
         if to_index:
             if on_progress:
@@ -268,9 +291,9 @@ class VectorStoreManager:
             to_split = [d for d in documents if not d.metadata.get("structured")]
             keep_whole = [d for d in documents if d.metadata.get("structured")]
             chunks = self._sanitize_chunks(self.splitter.split_documents(to_split) + keep_whole)
-            self._embed_and_insert(chunks, on_progress=on_progress)
+            failed = self._embed_and_insert(chunks, on_progress=on_progress)
 
-        self._save_hash()
+        self._save_hash(failed=failed)
         if on_progress:
             on_progress(100, "Index ready")
         raw = self.vectorstore.get(include=["documents", "metadatas"])

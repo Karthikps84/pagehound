@@ -55,9 +55,9 @@ LLM_MODEL = "minimaxai/minimax-m3.1-flash"
 # z-ai/glm-5.3-flash timed out (>100s) on every call; this model answered in
 # 1.4s in a live image test (llama-3.2-90b-vision: 1.7s, 11b: 9.4s).
 VISION_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
-# Stored index is 2048-dim; switching to a different-dimension model (e.g.
-# nemotron-3.5-embed-8b = 4096) needs a full re-index of storage/.
-EMBEDDING_MODEL = "nvidia/nemotron-3-embed-1b"
+# Changing this model needs a full re-index (storage/ and users/*/storage/), even at the
+# same dimension: vectors from different models are not comparable.
+EMBEDDING_MODEL = "nvidia/nemotron-3.5-embed-1b"
 
 # Several NVIDIA NIM models are "reasoning" models that spend tokens on a
 # hidden reasoning_content field before (or instead of) the visible answer.
