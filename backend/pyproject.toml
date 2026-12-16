@@ -26,6 +26,7 @@ dependencies = [
     "python-pptx==1.0.2",
     "pandas==3.1.2",
     "flashrank==0.2.10",
+    "xlrd==2.0.2",
     "rank-bm25==0.2.2",
     "cachetools==8.0.5",
     "ultralytics>=8.4.0",
