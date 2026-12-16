@@ -20,6 +20,150 @@ private per-user libraries. **FastAPI** + **Next.js**, running on free **NVIDIA 
 
 <p align="center"><img src="docs/demo.gif" alt="PageHound answering a question with streamed text and source citations" width="800"></p>
 
+## 🏗️ How it works
+
+<p align="center">
+  <a href="docs/how-it-works.svg">
+    <img src="docs/how-it-works.svg" alt="Animated subway map of PageHound. Five routes: uploading a file, asking a question, asking a multi-step question, asking about a picture, and falling back to web search when the documents have no answer." width="100%">
+  </a>
+</p>
+
+| | When you... | The code that runs |
+|:-:|---|---|
+| 🟢 | **upload a file** | `api` → `loaders` → `vectorstore` (split, embed, index) |
+| 🟣 | **ask a question** | `api` → `router` → `retriever` → `qa` → `verifier` |
+| 🟡 | **ask something big** | `api` → `router` → `planner` → `supervisor` → specialist agents → `verifier` |
+| 🩷 | **attach a picture** | `api` → `image` (vision model) or `vision_analysis` (YOLO) |
+| 🔵 | **ask what your files don't know** | `api` → `router` → `retriever` → `web_search` → `qa` (needs `SERPER_API_KEY`) |
+
+<details>
+<summary><b>🔬 Zoom in: every module and how they connect</b></summary>
+
+<br>
+
+An arrow means "uses". `config.py` and `utils/logger.py` are used almost everywhere and are left out to keep it readable.
+
+```mermaid
+flowchart TB
+    subgraph entry["🚪 Ways in"]
+        direction LR
+        web["frontend/<br/>Next.js chat UI"]
+        st["app.py<br/>Streamlit UI"]
+        cli["main.py<br/>CLI"]
+        ev["eval/<br/>quality checks"]
+    end
+
+    subgraph http["🔐 api/"]
+        direction LR
+        main["main.py<br/>endpoints"]
+        auth["auth.py<br/>accounts, tokens"]
+        sess["sessions.py<br/>chat sessions"]
+        sys["systems.py<br/>one system per user"]
+        sch["schemas.py<br/>request models"]
+    end
+
+    subgraph core["🧭 graph/"]
+        direction LR
+        wf["workflow.py<br/>LangGraph pipeline"]
+        state["state.py<br/>shared state"]
+    end
+
+    subgraph think["🧠 agents/ · deciding"]
+        direction LR
+        router["router"]
+        planner["planner"]
+        sup["supervisor"]
+        mem["memory"]
+    end
+
+    subgraph work["🛠️ agents/ · doing"]
+        direction LR
+        qa["qa"]
+        summ["summarizer"]
+        comp["comparison"]
+        table["table"]
+        code["coding"]
+        img["image"]
+        yolo["vision_analysis"]
+    end
+
+    subgraph check["✅ agents/ · checking"]
+        direction LR
+        ver["verifier"]
+        ref["reflection"]
+    end
+
+    subgraph know["📚 Your documents"]
+        direction LR
+        ra["agents/retrieval"]
+        ret["retriever/<br/>dense + BM25 + rerank"]
+        vs["vectorstore/<br/>Chroma, incremental index"]
+        load["loaders/<br/>PDF, Office, CSV, images"]
+    end
+
+    subgraph support["🧰 Support"]
+        direction LR
+        orch["orchestration/<br/>model router, cache, timings"]
+        prompts["prompts/"]
+        search["utils/web_search"]
+        up["utils/uploads<br/>safe file access"]
+    end
+
+    subgraph ext["☁️ Outside"]
+        direction LR
+        nim["NVIDIA NIM"]
+        serper["Serper"]
+        ul["Ultralytics YOLO"]
+    end
+
+    web -->|HTTP + SSE| main
+    st --> wf
+    cli --> wf
+    ev --> wf
+
+    main --> auth
+    main --> sess
+    main --> sys
+    main --> sch
+    main --> up
+    sess --> mem
+    sys --> wf
+
+    wf --> state
+    wf --> router
+    wf --> planner
+    wf --> sup
+    wf --> mem
+    wf --> qa & summ & comp & table & code & img & yolo
+    wf --> ver
+    wf --> ref
+    wf --> ra
+    wf --> vs
+    wf --> orch
+    wf --> search
+
+    planner --> state
+    sup --> state
+
+    summ & comp & table --> ra
+    ra --> ret
+    ra --> vs
+    vs --> load
+
+    qa & summ & comp & table --> orch
+    router & planner & qa & summ & comp & table & code & img & ver & ref --> prompts
+    img --> up
+    yolo --> up
+
+    wf -.-> nim
+    search -.-> serper
+    yolo -.-> ul
+```
+
+</details>
+
+Design decisions and known limits are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## ⚡ Quick start
 
 You need Docker and a free key from [build.nvidia.com](https://build.nvidia.com).
@@ -56,36 +200,6 @@ There is also the original Streamlit UI (`cd backend && uv run streamlit run app
 - 🧮 **Does more than Q&A**: summaries, document comparison, table extraction, code, and object detection on images
 - 🔐 **Keeps libraries private**: every user gets their own documents and their own index
 - ♻️ **Indexes incrementally**: add a file and only that file is embedded; a failed embedding call is retried later
-
-## 🏗️ How it works
-
-```mermaid
-flowchart LR
-    U([You]) --> UI[Next.js chat UI]
-    UI -->|REST + SSE| API[FastAPI<br/>auth, per-user data]
-    API --> G
-
-    subgraph G [LangGraph pipeline]
-        direction LR
-        A[Analyze<br/>Router] --> P[Plan<br/>Planner] --> E[Execute<br/>Specialist agents] --> F[Finalize<br/>Verify + Reflect]
-    end
-
-    E --> R[(Hybrid retrieval<br/>Chroma + BM25 + rerank)]
-    E --> V[Vision<br/>YOLO + VLM]
-    E -.-> N{{NVIDIA NIM<br/>LLM · Vision · Embeddings}}
-    R -.-> N
-```
-
-| Agent | Job |
-|---|---|
-| **Router** | Picks the route: Q&A, summarize, compare, table, code, image or detection |
-| **Planner / Supervisor** | Breaks multi-part questions into steps and checks each step's output |
-| **Retrieval** | Hybrid search over your library |
-| **Specialists** | QA, Summarizer, Comparison, Table, Coding, Image, YOLO vision analysis |
-| **Verifier + Reflection** | Scores how well the answer is grounded in the retrieved text and revises low-scoring answers |
-| **Memory** | Keeps the conversation, so "explain more about it" works |
-
-More detail, including design decisions and known limits, is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## 🛠️ Built like a product
 

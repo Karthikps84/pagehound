@@ -1,5 +1,7 @@
 # Architecture
 
+<p align="center"><img src="how-it-works.svg" alt="Animated subway map of how a request travels through PageHound" width="100%"></p>
+
 ## Layout
 
 | Path | Responsibility |
