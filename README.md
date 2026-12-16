@@ -7,7 +7,7 @@
 Self-hosted, multi-agent RAG: **LangGraph** agents, hybrid search, streamed answers with citations,
 private per-user libraries. **FastAPI** + **Next.js**, running on free **NVIDIA NIM** models.
 
-[![CI](https://github.com/Karthikps84/nexus_ai_multi-agent_rag/actions/workflows/ci.yml/badge.svg)](https://github.com/Karthikps84/nexus_ai_multi-agent_rag/actions/workflows/ci.yml)
+[![CI](https://github.com/Karthikps84/pagehound/actions/workflows/ci.yml/badge.svg)](https://github.com/Karthikps84/pagehound/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
 ![LangGraph](https://img.shields.io/badge/LangGraph-multi--agent-1C3C3C)
@@ -25,7 +25,7 @@ private per-user libraries. **FastAPI** + **Next.js**, running on free **NVIDIA 
 You need Docker and a free key from [build.nvidia.com](https://build.nvidia.com).
 
 ```bash
-git clone https://github.com/Karthikps84/nexus_ai_multi-agent_rag.git pagehound
+git clone https://github.com/Karthikps84/pagehound.git
 cd pagehound
 cp .env.example .env      # put your NVIDIA_API_KEY in .env
 docker compose up --build

@@ -18,7 +18,7 @@ behind HTTPS (Caddy or nginx).
 ## Option B: free hosted demo (Hugging Face Space for the API + Vercel for the web app)
 
 ### 1. Make the API image public
-Every release publishes `ghcr.io/karthikps84/nexus_ai_multi-agent_rag-api`. New GHCR packages are
+Every release publishes `ghcr.io/karthikps84/pagehound-api`. New GHCR packages are
 private by default: open the package on GitHub, then **Package settings -> Change visibility ->
 Public**.
 
@@ -37,7 +37,7 @@ Public**.
    ```
    `Dockerfile`
    ```dockerfile
-   FROM ghcr.io/karthikps84/nexus_ai_multi-agent_rag-api:latest
+   FROM ghcr.io/karthikps84/pagehound-api:latest
    ENV PORT=7860
    ```
 3. In **Settings -> Variables and secrets** add:
