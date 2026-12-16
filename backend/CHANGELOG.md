@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/Karthikps84/pagehound/compare/v2.1.0...v2.1.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* index uploaded Excel files ([180b743](https://github.com/Karthikps84/pagehound/commit/180b743c0150e0abc56a5a8ab095703e0d8c15b2))
+
 ## [2.1.0](https://github.com/Karthikps84/pagehound/compare/v2.0.0...v2.1.0) (2026-12-16)
 
 
