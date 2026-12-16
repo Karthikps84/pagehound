@@ -1,12 +1,16 @@
-# Added by code-review-graph
-.code-review-graph/
-
-rag/
+.env
 .DS_Store
 __pycache__/
 *.pyc
-
-.env
-node_modules/
 .venv/
-multimodal-rag/
+node_modules/
+.next/
+.pytest_cache/
+.ruff_cache/
+
+# local assistant tooling
+CLAUDE.md
+.claude/
+.code-review-graph/
+.mcp.json
+.vscode/

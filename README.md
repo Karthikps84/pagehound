@@ -1,61 +1,68 @@
 <div align="center">
 
-# 🧠 Nexus AI
+# 🐾 PageHound
 
-### Chat with your documents. A team of AI agents plans, retrieves, answers, and fact-checks.
+### Ask your documents anything. Get an answer with the page it came from.
 
-Multi-agent RAG on **LangGraph** + **NVIDIA NIM**, with a fast **FastAPI** backend and a slick **Next.js** chat UI.
-Ask questions, compare files, extract tables, write code, and detect objects in images, all from one place.
+Self-hosted, multi-agent RAG: **LangGraph** agents, hybrid search, streamed answers with citations,
+private per-user libraries. **FastAPI** + **Next.js**, running on free **NVIDIA NIM** models.
 
-[![CI](https://github.com/Karthikps84/nexus_ai_multi-agent_rag/actions/workflows/ci.yml/badge.svg)](https://github.com/Karthikps84/nexus_ai_multi-agent_rag/actions/workflows/ci.yml)
+[![CI](https://github.com/Karthikps84/pagehound/actions/workflows/ci.yml/badge.svg)](https://github.com/Karthikps84/pagehound/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
 ![LangGraph](https://img.shields.io/badge/LangGraph-multi--agent-1C3C3C)
 ![NVIDIA NIM](https://img.shields.io/badge/NVIDIA-NIM-76B900?logo=nvidia&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**If Nexus saves you time, a ⭐ helps other people find it.**
+[Quick start](#-quick-start) · [How it works](#-how-it-works) · [Deploy](docs/DEPLOY.md) · [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
-<!-- Add a demo GIF or screenshot here once you have one:
-<p align="center"><img src="docs/demo.gif" alt="Nexus AI demo" width="800"></p>
--->
+<p align="center"><img src="docs/demo.gif" alt="PageHound answering a question with streamed text and source citations" width="800"></p>
 
----
+## ⚡ Quick start
 
-## ✨ Why Nexus?
+You need Docker and a free key from [build.nvidia.com](https://build.nvidia.com).
 
-Most "chat with your PDF" demos are one prompt stuffed with a few chunks. Nexus is built like a small team instead:
+```bash
+git clone https://github.com/Karthikps84/pagehound.git
+cd pagehound
+cp .env.example .env      # put your NVIDIA_API_KEY in .env
+docker compose up --build
+```
 
-| 🧩 Agent | What it does |
-|---|---|
-| **Router** | Reads your question and picks the right route: Q&A, summarize, compare, table extraction, code, or image |
-| **Planner / Supervisor** | Breaks multi-part questions into steps and checks each step's output |
-| **Retrieval** | Hybrid search: dense vectors + BM25, fused and re-ranked, so exact terms *and* meaning both work |
-| **Specialists** | QA, Summarizer, Comparison, Table, Coding, Image, and a real YOLO vision-analysis agent |
-| **Verifier + Reflection** | Scores the answer against the retrieved sources and re-checks weak answers |
-| **Memory** | Keeps conversation history so follow-ups like "explain more about it" just work |
+Open **http://localhost:3000**, create an account, drop in a file and ask about it.
 
-## 🚀 Features
+<details>
+<summary><b>Run it without Docker</b></summary>
 
-- 🔐 **Private accounts**: sign up and get your own document library and index, isolated from every other user
-- ⚡ **Streaming answers**: words appear as they are generated, with a Markdown view and citation chips
-- 📚 **Chat with PDFs, Word, Excel, PowerPoint, CSV, Markdown, text and images**
-- 🔎 **Hybrid retrieval** (Chroma + BM25 + re-rank + MMR) with inline `[file p.X]` citations
-- ⚡ **Incremental indexing**: add a file and only that file is embedded. Remove or edit one and only its chunks change
-- 🗂️ **Indexed-docs panel**: see what's indexed, watch new uploads appear, delete a document, or click one to scope your question to it
-- 🖼️ **Vision tools**: attach an image to detect objects (YOLO with drawn boxes) or ask / classify it with a vision-language model
-- 🎨 **Polished chat UI**: Markdown answers, tables and code blocks, citation chips, typing indicator, dark mode
-- 🧪 **Quality built in**: a CI answer-quality gate on a reference corpus, RAGAS / DeepEval scripts, response and retrieval caching, optional LangSmith tracing
-- 🔁 **Real CI/CD**: lint + tests on every PR, automatic semantic versioning, changelog, and versioned Docker images on GHCR
+You need Python 3.12+, Node 22 and [uv](https://docs.astral.sh/uv/).
+
+```bash
+make setup
+make api    # terminal 1, http://localhost:8000
+make web    # terminal 2, http://localhost:3000
+```
+
+There is also the original Streamlit UI (`cd backend && uv run streamlit run app.py`) and a CLI (`cd backend && uv run python main.py`).
+</details>
+
+## ✨ What it does
+
+- 📚 **Reads what you have**: PDF, Word, Excel, PowerPoint, CSV, Markdown, text and images
+- 🔎 **Finds the right passage**: dense vectors + BM25, rank fusion, re-ranking and MMR, so exact terms *and* meaning both work
+- 📌 **Shows its source**: answers carry `[file p.X]` citations
+- ⚡ **Streams**: words appear as the model writes them
+- 🧮 **Does more than Q&A**: summaries, document comparison, table extraction, code, and object detection on images
+- 🔐 **Keeps libraries private**: every user gets their own documents and their own index
+- ♻️ **Indexes incrementally**: add a file and only that file is embedded; a failed embedding call is retried later
 
 ## 🏗️ How it works
 
 ```mermaid
 flowchart LR
     U([You]) --> UI[Next.js chat UI]
-    UI -->|REST| API[FastAPI]
+    UI -->|REST + SSE| API[FastAPI<br/>auth, per-user data]
     API --> G
 
     subgraph G [LangGraph pipeline]
@@ -69,111 +76,71 @@ flowchart LR
     R -.-> N
 ```
 
-Everything model-related runs on **NVIDIA NIM** with a single `NVIDIA_API_KEY`: the LLMs, the vision model, and the embeddings.
+| Agent | Job |
+|---|---|
+| **Router** | Picks the route: Q&A, summarize, compare, table, code, image or detection |
+| **Planner / Supervisor** | Breaks multi-part questions into steps and checks each step's output |
+| **Retrieval** | Hybrid search over your library |
+| **Specialists** | QA, Summarizer, Comparison, Table, Coding, Image, YOLO vision analysis |
+| **Verifier + Reflection** | Scores how well the answer is grounded in the retrieved text and revises low-scoring answers |
+| **Memory** | Keeps the conversation, so "explain more about it" works |
 
-## ⚡ Quick start
+More detail, including design decisions and known limits, is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-You need **Python 3.12+**, **Node 20+**, [`uv`](https://docs.astral.sh/uv/), and a free key from [build.nvidia.com](https://build.nvidia.com).
+## 🛠️ Built like a product
 
-```bash
-git clone https://github.com/Karthikps84/nexus_ai_multi-agent_rag.git
-cd nexus_ai_multi-agent_rag/local_lama_rag
-
-# 1. configure
-cp .env.example .env          # then put your NVIDIA_API_KEY in .env
-
-# 2. backend  (http://localhost:8000)
-uv sync
-uv run uvicorn api.main:app --reload
-
-# 3. frontend (http://localhost:3000), in a second terminal
-cd frontend
-npm install
-npm run dev
-```
-
-Open **http://localhost:3000**, create an account, and try *"What is Nexus AI?"*: a tiny sample doc ships in `data/` so the first run works.
-Then drop in your own documents with the **+** button. Only new or changed files are embedded, and your documents and index stay local (`data/` and `storage/` are git-ignored).
-
-<details>
-<summary><b>Other ways to run it</b></summary>
-
-```bash
-uv run streamlit run app.py     # the original Streamlit UI
-uv run python main.py           # interactive CLI
-```
-
-Pre-built images are published on every release:
-
-```bash
-docker pull ghcr.io/karthikps84/nexus_ai_multi-agent_rag-api:latest
-docker pull ghcr.io/karthikps84/nexus_ai_multi-agent_rag-web:latest
-```
-</details>
+| | |
+|---|---|
+| **Tests** | 90+ unit and API tests that run in seconds with no API keys, including regression tests for cross-user file access |
+| **Quality gate** | 30 questions against a reference corpus, run on the real models; CI fails below 80% |
+| **CI/CD** | Lint, tests and build on every PR, CodeQL, Dependabot, semantic versioning with release-please, Docker images on GHCR |
+| **Security** | scrypt password hashing, signed tokens, per-user isolation, login rate limiting, upload limits, no internal errors in API responses |
+| **Operations** | One-command Docker Compose, non-root containers, health checks, request IDs in logs |
 
 ## 🔌 API
 
-Interactive docs are served at `http://localhost:8000/docs`. Everything except `/health` and `/auth/*` needs an `Authorization: Bearer <token>` header from `/auth/login`.
+Interactive docs are at `http://localhost:8000/docs`. Everything except `/health` and `/auth/*` needs an `Authorization: Bearer <token>` header from `/auth/login`.
 
 | Endpoint | Purpose |
 |---|---|
 | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` | Accounts and tokens |
 | `POST /ask/stream` | Server-sent events: `meta`, many `token`, then `done` with the full answer |
 | `POST /ask` | The same answer in one response |
-| `GET /files`, `POST /upload`, `DELETE /files/{name}` | Your documents (indexing is incremental) |
+| `GET /files`, `POST /upload`, `DELETE /files/{name}` | Your documents |
 | `POST /ask/image`, `POST /ask/vision-analysis` | Ask about an image / detect objects in it |
-
-## ☁️ Deploy
-
-`docker compose up --build` runs everything locally. For a free hosted demo (Hugging Face Space + Vercel) see [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## ⚙️ Configuration
 
-All knobs live in [`local_lama_rag/config.py`](local_lama_rag/config.py):
+Deployment settings are environment variables, documented in [.env.example](.env.example):
 
-| Setting | What it controls |
-|---|---|
-| `LLM_MODEL` / `FAST_LLM_MODEL` | Models for code tasks and for everything else |
-| `VISION_MODEL`, `EMBEDDING_MODEL` | Vision-language and embedding models |
-| `SIMILARITY_THRESHOLD`, `SIMILARITY_TOP_K`, `FINAL_TOP_K` | How aggressively retrieval filters chunks |
-| `ENABLE_HYBRID_SEARCH`, `ENABLE_RERANK`, `USE_MMR` | Retrieval pipeline stages |
-| `VERIFY_ANSWERS`, `ENABLE_REFLECTION` | Answer fact-checking |
-| `MODEL_ROUTING` | Which model tier serves which task |
+| Variable | Default | |
+|---|---|---|
+| `NVIDIA_API_KEY` | required | LLM, vision and embedding models |
+| `AUTH_SECRET` | generated | Signs login tokens. Set it on a server |
+| `ALLOW_SIGNUP` | `true` | Set to `false` once your accounts exist |
+| `CORS_ORIGINS` | `http://localhost:3000` | Web origins allowed to call the API |
+| `MAX_UPLOAD_MB` | `50` | Per-file upload limit |
+| `SERPER_API_KEY` | off | Enables web-search fallback |
 
-Free NIM endpoints vary a lot in speed. The defaults were picked from live latency tests, so re-check them if responses feel slow.
+Models and retrieval knobs live in [backend/config.py](backend/config.py).
 
 ## 🧪 Development
 
 ```bash
-cd local_lama_rag
-uv run ruff check .      # lint
-uv run pytest -q         # tests (no API keys needed)
-uv run python eval/ci_eval.py   # answer-quality check (needs NVIDIA_API_KEY)
-cd frontend && npm run lint && npm run build
+make check   # lint + tests + frontend build, same as CI
+make eval    # answer-quality check against the real models
 ```
 
-Contributions are welcome. Open a PR with a [Conventional Commit](https://www.conventionalcommits.org) title such as `feat: ...` or `fix: ...`.
-CI checks it, and [release-please](https://github.com/googleapis/release-please) turns merged commits into versioned releases, a changelog, and Docker images.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports go through [SECURITY.md](SECURITY.md).
 
 ## 🗺️ Roadmap
 
-- [x] Streaming answers in the chat UI
-- [x] Delete documents from the UI
-- [x] Accounts with per-user indexes
-- [ ] Persistent chat history across refreshes
-- [ ] Export answers and tables
+- [ ] Click a citation to see the passage highlighted in the PDF
+- [ ] Persistent chat history
+- [ ] Fully offline mode with Ollama
+- [ ] MCP server, so agents like Claude can search your library
 - [ ] Playwright end-to-end tests
 
 ## 📄 License
 
-Released under the [MIT License](LICENSE).
-
----
-
-<div align="center">
-
-Built with LangGraph · NVIDIA NIM · FastAPI · Next.js
-
-⭐ **Star the repo** if you find it useful, and open an issue if you hit a snag.
-
-</div>
+[MIT](LICENSE). If PageHound is useful to you, a ⭐ helps other people find it.

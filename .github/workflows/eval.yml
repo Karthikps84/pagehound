@@ -1,8 +1,8 @@
 name: Eval
 
 # Answer-quality gate. Runs the real pipeline against a small public reference
-# corpus (local_lama_rag/eval/ci_docs) and fails if too few answers are right,
-# so a prompt, model or retrieval change can't silently make Nexus worse.
+# corpus (backend/eval/ci_docs) and fails if too few answers are right,
+# so a prompt, model or retrieval change can't silently make PageHound worse.
 # Needs a repo secret named NVIDIA_API_KEY (Settings -> Secrets and variables ->
 # Actions). Without it the job skips with a warning instead of failing.
 
@@ -12,12 +12,12 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - "local_lama_rag/prompts/**"
-      - "local_lama_rag/agents/**"
-      - "local_lama_rag/retriever/**"
-      - "local_lama_rag/graph/**"
-      - "local_lama_rag/config.py"
-      - "local_lama_rag/eval/ci_*"
+      - "backend/prompts/**"
+      - "backend/agents/**"
+      - "backend/retriever/**"
+      - "backend/graph/**"
+      - "backend/config.py"
+      - "backend/eval/ci_*"
       - ".github/workflows/eval.yml"
 
 concurrency:
@@ -36,7 +36,7 @@ jobs:
       NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
     defaults:
       run:
-        working-directory: local_lama_rag
+        working-directory: backend
     steps:
       - name: Check for API key
         id: key
@@ -69,4 +69,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: eval-results
-          path: local_lama_rag/ci_eval_results.json
+          path: backend/ci_eval_results.json

@@ -1,0 +1,30 @@
+# Run the whole app:  cp .env.example .env  (add your NVIDIA_API_KEY), then  docker compose up --build
+#   web -> http://localhost:3000
+#   api -> http://localhost:8000
+services:
+  api:
+    build: ./backend
+    env_file: .env
+    environment:
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      USERS_ROOT: /app/users
+    ports:
+      - "8000:8000"
+    volumes:
+      - pagehound-users:/app/users # accounts, documents and indexes survive restarts
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pagehound-users:
