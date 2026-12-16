@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.1.0](https://github.com/Karthikps84/pagehound/compare/v2.0.0...v2.1.0) (2026-12-16)
+
+
+### Features
+
+* harden the API and chat UI for production ([6304336](https://github.com/Karthikps84/pagehound/commit/6304336b42422c254e864a197018dd4711bbb3fc))
+* PageHound, production-ready release ([b369549](https://github.com/Karthikps84/pagehound/commit/b369549f92cee4d5802c64ec91a937f5fdf3e91a))
+* rebrand as PageHound with Docker, CI and project docs ([83fcd37](https://github.com/Karthikps84/pagehound/commit/83fcd373a2eae47be328cb8a209e7855a1b9a1db))
+
+
+### Bug Fixes
+
+* close cross-user file read and fix routing, caching and indexing bugs ([962f042](https://github.com/Karthikps84/pagehound/commit/962f042bdefea289a1b41bd06aef2a650ba15a9d))
+
 ## [2.0.0](https://github.com/Karthikps84/nexus_ai_multi-agent_rag/compare/v0.1.1...v2.0.0) (2026-11-01)
 
 
