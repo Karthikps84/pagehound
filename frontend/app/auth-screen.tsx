@@ -41,7 +41,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (username: string) 
           <div className="gradient-ring mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl text-lg font-bold text-white shadow-lg shadow-indigo-500/30">
             N
           </div>
-          <h1 className="gradient-text text-2xl font-bold">Nexus AI</h1>
+          <h1 className="gradient-text text-2xl font-bold">PageHound</h1>
           <p className="mt-1 text-sm text-zinc-400">
             {mode === "login" ? "Sign in to your documents" : "Create your private library"}
           </p>

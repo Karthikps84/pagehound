@@ -94,6 +94,7 @@ def client(monkeypatch, tmp_path):
 
     monkeypatch.setattr(systems, "get", fake_get)
     sessions._sessions.clear()
+    api_main._auth_attempts.clear()
     with TestClient(api_main.app) as c:
         c.fakes = fakes
         yield c
@@ -272,3 +273,73 @@ def test_users_cannot_see_each_others_files_or_sessions(client):
     sid = client.post("/sessions", headers=alice).json()["session_id"]
     owners = {k[0] for k in sessions._sessions if k[1] == sid}
     assert len(owners) == 1
+
+
+# ── hardening ─────────────────────────────────────────────────────────────
+def test_login_is_rate_limited(client):
+    body = {"username": "nobody", "password": "wrong password"}
+    for _ in range(api_main.AUTH_ATTEMPTS_PER_MINUTE):
+        assert client.post("/auth/login", json=body).status_code == 401
+    blocked = client.post("/auth/login", json=body)
+    assert blocked.status_code == 429
+    assert blocked.headers["retry-after"] == "60"
+
+
+def test_signup_can_be_closed(client, monkeypatch):
+    monkeypatch.setenv("ALLOW_SIGNUP", "false")
+    r = client.post("/auth/register", json={"username": "mallory", "password": "long enough pw"})
+    assert r.status_code == 403
+
+
+@pytest.mark.parametrize("method", ["ask", "answer_about_uploaded_image", "analyze_uploaded_image"])
+def test_internal_errors_are_not_shown_to_the_client(client, monkeypatch, method):
+    headers = _register(client)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("password for db-prod-7 is hunter2")
+
+    monkeypatch.setattr(FakeSystem, method, boom)
+    image = {"file": ("x.png", b"x", "image/png")}
+    r = {
+        "ask": lambda: client.post("/ask", json={"session_id": "s", "question": "hi"}, headers=headers),
+        "answer_about_uploaded_image": lambda: client.post("/ask/image", data={"session_id": "s"}, files=image, headers=headers),
+        "analyze_uploaded_image": lambda: client.post("/ask/vision-analysis", data={"session_id": "s"}, files=image, headers=headers),
+    }[method]()
+    assert r.status_code == 500
+    assert "hunter2" not in r.text
+
+
+@pytest.mark.parametrize("path", ["/ask/image", "/ask/vision-analysis"])
+def test_oversized_image_is_rejected(client, monkeypatch, path):
+    headers = _register(client)
+    monkeypatch.setattr(config, "MAX_UPLOAD_MB", 1)
+    files = {"file": ("big.png", b"x" * (1024 * 1024 + 1), "image/png")}
+    assert client.post(path, data={"session_id": "s"}, files=files, headers=headers).status_code == 413
+
+
+def test_oversized_document_is_skipped(client, monkeypatch):
+    headers = _register(client)
+    monkeypatch.setattr(config, "MAX_UPLOAD_MB", 1)
+    files = {"files": ("big.txt", b"x" * (1024 * 1024 + 1), "text/plain")}
+    assert client.post("/upload", files=files, headers=headers).json()["skipped"] == ["big.txt"]
+
+
+def test_overlong_question_is_rejected(client):
+    headers = _register(client)
+    r = client.post("/ask", json={"session_id": "s", "question": "x" * 8001}, headers=headers)
+    assert r.status_code == 422
+
+
+def test_every_response_carries_a_request_id(client):
+    assert len(client.get("/health").headers["x-request-id"]) == 12
+
+
+def test_session_store_is_bounded():
+    from api.sessions import SessionStore
+
+    store = SessionStore(max_sessions=2)
+    first = store.create("u")
+    store.create("u")
+    store.create("u")
+    assert len(store._sessions) == 2
+    assert ("u", first) not in store._sessions

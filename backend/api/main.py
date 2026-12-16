@@ -4,9 +4,11 @@ import base64
 import json
 import os
 import time
+import uuid
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -44,7 +46,7 @@ async def lifespan(app: FastAPI):
     systems.clear()
 
 
-app = FastAPI(title="Nexus AI API", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="PageHound API", version="2.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -54,6 +56,43 @@ app.add_middleware(
 )
 
 _bearer = HTTPBearer(auto_error=False)
+
+AUTH_ATTEMPTS_PER_MINUTE = 10
+_auth_attempts: defaultdict[str, deque] = defaultdict(deque)
+
+
+def rate_limit_auth(request: Request) -> None:
+    # shortcut: in-process and per client IP; move to Redis or the proxy when running more than one replica
+    now = time.monotonic()
+    attempts = _auth_attempts[request.client.host if request.client else "unknown"]
+    while attempts and now - attempts[0] > 60:
+        attempts.popleft()
+    if len(attempts) >= AUTH_ATTEMPTS_PER_MINUTE:
+        raise HTTPException(status_code=429, detail="Too many attempts. Try again in a minute.",
+                            headers={"Retry-After": "60"})
+    attempts.append(now)
+
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    request_id = uuid.uuid4().hex[:12]
+    start = time.perf_counter()
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    logger.info("%s %s %s %.0fms request_id=%s", request.method, request.url.path, response.status_code,
+                (time.perf_counter() - start) * 1000, request_id)
+    return response
+
+
+def _upload_limit() -> int:
+    return config.MAX_UPLOAD_MB * 1024 * 1024
+
+
+async def _read_image(file: UploadFile) -> bytes:
+    data = await file.read(_upload_limit() + 1)
+    if len(data) > _upload_limit():
+        raise HTTPException(status_code=413, detail=f"Image is larger than {config.MAX_UPLOAD_MB} MB")
+    return data
 
 
 def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> User:
@@ -106,8 +145,10 @@ def health():
     return HealthResponse(status="ok", initialized=True)
 
 
-@app.post("/auth/register", response_model=AuthResponse)
+@app.post("/auth/register", response_model=AuthResponse, dependencies=[Depends(rate_limit_auth)])
 def register(body: AuthRequest):
+    if os.getenv("ALLOW_SIGNUP", "true").strip().lower() == "false":
+        raise HTTPException(status_code=403, detail="Sign-up is disabled on this server")
     try:
         user = users.register(body.username, body.password)
     except AuthError as exc:
@@ -115,7 +156,7 @@ def register(body: AuthRequest):
     return AuthResponse(token=issue_token(user), username=user.username)
 
 
-@app.post("/auth/login", response_model=AuthResponse)
+@app.post("/auth/login", response_model=AuthResponse, dependencies=[Depends(rate_limit_auth)])
 def login(body: AuthRequest):
     try:
         user = users.login(body.username, body.password)
@@ -155,7 +196,7 @@ def list_files(user: User = Depends(current_user)):
 async def upload(files: list[UploadFile] = File(...), user: User = Depends(current_user)):
     system = await run_in_threadpool(systems.get, user)
     saved, skipped = [], []
-    contents = [(f.filename or "upload", await f.read()) for f in files]
+    contents = [(f.filename or "upload", await f.read(_upload_limit() + 1)) for f in files]
 
     def work():
         with systems.lock_for(user):
@@ -171,7 +212,7 @@ async def upload(files: list[UploadFile] = File(...), user: User = Depends(curre
         await run_in_threadpool(work)
     except Exception as exc:
         logger.exception("Reindex after upload failed")
-        raise HTTPException(status_code=500, detail=f"Saved but reindex failed: {exc}") from exc
+        raise HTTPException(status_code=500, detail="Files were saved but indexing failed. Please try again.") from exc
 
     return UploadResponse(saved=saved, skipped=skipped, files_indexed=len(system.retrieval.list_known_files()))
 
@@ -207,7 +248,7 @@ def ask(request: AskRequest, user: User = Depends(current_user)):
         )
     except Exception as exc:
         logger.exception("ask() failed")
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail="Something went wrong on the server. Please try again.") from exc
     return AskResponse(**_finish(result))
 
 
@@ -278,7 +319,7 @@ async def ask_image(
 ):
     system = await run_in_threadpool(systems.get, user)
     memory = sessions.get(session_id, user.id)
-    image_bytes = await file.read()
+    image_bytes = await _read_image(file)
     try:
         result = await run_in_threadpool(
             system.answer_about_uploaded_image,
@@ -289,7 +330,7 @@ async def ask_image(
         )
     except Exception as exc:
         logger.exception("ask/image failed")
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail="Something went wrong on the server. Please try again.") from exc
     return AskResponse(**_finish(result, docs=[]))
 
 
@@ -301,12 +342,12 @@ async def ask_vision_analysis(
 ):
     system = await run_in_threadpool(systems.get, user)
     memory = sessions.get(session_id, user.id)
-    image_bytes = await file.read()
+    image_bytes = await _read_image(file)
     try:
         result = await run_in_threadpool(system.analyze_uploaded_image, image_bytes=image_bytes, memory=memory)
     except Exception as exc:
         logger.exception("ask/vision-analysis failed")
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail="Something went wrong on the server. Please try again.") from exc
 
     result = _finish(result, docs=[])
     try:

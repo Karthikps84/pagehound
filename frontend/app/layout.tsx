@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "local_lama_rag",
-  description: "Chat UI for the local_lama_rag FastAPI backend",
+  title: "PageHound · Chat with your documents",
+  description: "Self-hosted, multi-agent document Q&A with cited answers.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

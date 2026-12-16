@@ -2,7 +2,7 @@
 // Types mirror the Pydantic response models 1:1 -- no reinvented contract.
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-const TOKEN_KEY = "nexus_token";
+const TOKEN_KEY = "pagehound_token";
 
 export interface RetrievedDoc {
   content: string;

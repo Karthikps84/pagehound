@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import AuthScreen from "./auth-screen";
 import {
@@ -37,7 +37,7 @@ interface Message {
   streaming?: boolean;
 }
 
-const SESSION_KEY = "local_lama_rag_session_id";
+const SESSION_KEY = "pagehound_session_id";
 
 function linkifyCitations(text: string): string {
   return text.replace(/\[([^\[\]]+?\.(?:pdf|docx|xlsx|xls|csv|pptx|txt|md)(?:\s+p\.[\w-]+)?)\]/gi, (_m, label: string) => {
@@ -474,7 +474,7 @@ function ChatApp({ username, onLogout }: { username: string; onLogout: () => voi
             </svg>
           </div>
           <div>
-            <h1 className="gradient-text text-lg font-bold leading-tight">RAG Assistant</h1>
+            <h1 className="gradient-text text-lg font-bold leading-tight">PageHound</h1>
             <p className="text-[11px] text-zinc-400 dark:text-zinc-500">ask your documents anything</p>
           </div>
         </div>
@@ -606,7 +606,10 @@ function ChatApp({ username, onLogout }: { username: string; onLogout: () => voi
                     <div className="msg-markdown">
                       <ReactMarkdown
                         remarkPlugins={[remarkGfm]}
-                        urlTransform={(url) => url}
+                        // Model output is untrusted: keep the default URL filter, and never load remote images
+                        // (a poisoned document could use one to leak the conversation).
+                        urlTransform={(url) => (url.startsWith("cite:") ? url : defaultUrlTransform(url))}
+                        disallowedElements={["img"]}
                         components={{
                           a: ({ href, children }) =>
                             href?.startsWith("cite:") ? (

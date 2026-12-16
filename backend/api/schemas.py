@@ -24,7 +24,7 @@ class SessionCreateResponse(BaseModel):
 
 class AskRequest(BaseModel):
     session_id: str
-    question: str
+    question: str = Field(max_length=8000)
     target_files: Optional[list[str]] = None
     forced_route: Optional[str] = None
 
