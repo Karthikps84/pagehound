@@ -1,4 +1,4 @@
-# Nexus AI retrieval
+# PageHound retrieval
 
 Retrieval is hybrid. Dense vector search in Chroma is combined with BM25 keyword search, the two
 result lists are fused, and a FlashRank re-ranker orders the final passages. Maximal marginal

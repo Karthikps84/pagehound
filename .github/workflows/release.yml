@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       released: ${{ steps.rp.outputs.releases_created }}
-      tag: ${{ steps.rp.outputs['local_lama_rag--tag_name'] }}
+      tag: ${{ steps.rp.outputs['backend--tag_name'] }}
     steps:
       - uses: googleapis/release-please-action@v4
         id: rp
@@ -38,11 +38,11 @@ jobs:
       matrix:
         include:
           - name: api
-            context: local_lama_rag
-            file: local_lama_rag/Dockerfile.api
+            context: backend
+            file: backend/Dockerfile
           - name: web
-            context: local_lama_rag/frontend
-            file: local_lama_rag/frontend/Dockerfile
+            context: frontend
+            file: frontend/Dockerfile
     steps:
       - uses: actions/checkout@v4
         with:

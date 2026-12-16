@@ -1,6 +1,6 @@
-# Nexus AI architecture
+# PageHound architecture
 
-Nexus AI answers questions about a user's documents with a team of agents orchestrated by LangGraph.
+PageHound answers questions about a user's documents with a team of agents orchestrated by LangGraph.
 The LangGraph pipeline has four nodes that run in order: analyze, plan, execute, and finalize.
 
 The analyze node uses the Router agent to pick a route such as question answering, summarizing,

@@ -20,7 +20,7 @@ from utils.uploads import save_upload_bytes
 import config
 
 st.set_page_config(
-    page_title="NexusAI — Document Intelligence",
+    page_title="PageHound — Document Intelligence",
     page_icon="◆",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -706,7 +706,7 @@ def run_task(question: str, forced_route: str | None = None, target_files: list 
 
 st.markdown("""
 <div class="hero">
-  <div class="hero-title">◆ NexusAI — Document Intelligence</div>
+  <div class="hero-title">◆ PageHound — Document Intelligence</div>
   <p class="hero-sub">Ask naturally. The system routes your question through retrieval, reasoning, and verification automatically.</p>
   <div class="hero-chips">
     <span class="pill pill-emerald">📚 QA</span>

@@ -1,17 +1,16 @@
-# Deploying Nexus AI
+# Deploying PageHound
 
-Nexus is two services: an **API** (FastAPI, needs about 2 GB of RAM because of the vision and
+PageHound is two services: an **API** (FastAPI, needs about 2 GB of RAM because of the vision and
 re-ranking models) and a **web app** (Next.js). Pick one of the two setups below.
 
 ## Option A: run everything on your own machine or server
 
 ```bash
-cd local_lama_rag
 cp .env.example .env        # set NVIDIA_API_KEY (and a long random AUTH_SECRET on a server)
 docker compose up --build
 ```
 
-Open http://localhost:3000. Accounts, documents and indexes live in the `nexus-users` Docker
+Open http://localhost:3000. Accounts, documents and indexes live in the `pagehound-users` Docker
 volume, so they survive restarts. To put it on a public server, set `CORS_ORIGINS` to your web
 address, build the web image with `NEXT_PUBLIC_API_URL` pointing at the API address, and put both
 behind HTTPS (Caddy or nginx).
@@ -31,7 +30,7 @@ Public**.
    `README.md`
    ```yaml
    ---
-   title: Nexus AI API
+   title: PageHound API
    sdk: docker
    app_port: 7860
    ---
@@ -47,7 +46,7 @@ Public**.
    |---|---|---|
    | `NVIDIA_API_KEY` | Secret | your NVIDIA key |
    | `AUTH_SECRET` | Secret | a long random string (`python -c "import secrets; print(secrets.token_hex(32))"`) |
-   | `CORS_ORIGINS` | Variable | your Vercel URL, e.g. `https://nexus-ai.vercel.app` (add it after step 3) |
+   | `CORS_ORIGINS` | Variable | your Vercel URL, e.g. `https://pagehound.vercel.app` (add it after step 3) |
 
 The API will be at `https://<your-user>-<space-name>.hf.space`. Check `/health`.
 
@@ -57,7 +56,7 @@ The API will be at `https://<your-user>-<space-name>.hf.space`. Check `/health`.
 
 ### 3. Deploy the web app on Vercel
 1. https://vercel.com/new -> import the GitHub repo.
-2. **Root Directory:** `local_lama_rag/frontend`. Framework: Next.js (auto-detected).
+2. **Root Directory:** `frontend`. Framework: Next.js (auto-detected).
 3. **Environment variable:** `NEXT_PUBLIC_API_URL` = the Space URL from step 2 (no trailing slash).
 4. Deploy, then copy the Vercel URL back into the Space's `CORS_ORIGINS` and restart the Space.
 

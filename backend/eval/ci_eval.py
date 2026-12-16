@@ -68,7 +68,7 @@ def main() -> int:
     from graph.workflow import MultiAgentSystem
 
     items = json.loads((ROOT / "ci_eval_set.json").read_text())
-    tmp = Path(tempfile.mkdtemp(prefix="nexus-ci-eval-"))
+    tmp = Path(tempfile.mkdtemp(prefix="pagehound-ci-eval-"))
     try:
         data_dir, storage_dir = tmp / "data", tmp / "storage"
         shutil.copytree(ROOT / "ci_docs", data_dir)

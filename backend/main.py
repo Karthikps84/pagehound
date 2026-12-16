@@ -22,7 +22,7 @@ def main():
         system.initialize()
 
         print("=" * 80)
-        print("Multi-Agent RAG Assistant — type 'exit' to quit")
+        print("PageHound — type 'exit' to quit")
         print("Agents: Router, Planner, Retrieval, QA, Summarizer, Comparison, "
               "Table, Code, Image, Verifier, Memory")
         print("=" * 80)

@@ -56,7 +56,7 @@ python eval/build_eval_set.py
 python eval/build_eval_set.py --per-file 8 --include-hard
 
 # Target specific files only
-python eval/build_eval_set.py --files resume.pdf paper.pdf --per-file 6
+python eval/build_eval_set.py --files manual.pdf paper.pdf --per-file 6
 ```
 
 This writes `eval/eval_set.json`. Open it and review every entry:
@@ -64,9 +64,9 @@ This writes `eval/eval_set.json`. Open it and review every entry:
 ```json
 [
   {
-    "question": "What university did Karthik attend for his Master's?",
-    "ground_truth": "TU Kaiserslautern",
-    "source_file": "resume.pdf",
+    "question": "Which protocol connects a tractor to its implements?",
+    "ground_truth": "ISOBUS (ISO 11783)",
+    "source_file": "manual.pdf",
     "page": 0,
     "difficulty": "easy"
   },
@@ -84,7 +84,7 @@ Aim for at least **10-15 questions** covering different parts of your corpus. Mo
 
 **Good ground truth examples:**
 ```json
-"ground_truth": "TU Kaiserslautern, Germany"       ✓ specific
+"ground_truth": "ISOBUS (ISO 11783)"               ✓ specific
 "ground_truth": "The paper proposes self-attention" ✓ specific
 ```
 
@@ -283,7 +283,7 @@ python eval/run_eval.py --skip-ragas --skip-deepeval
 
 ## Vision Analysis Evaluation (real object detection)
 
-Text RAG metrics (faithfulness, lexical F1) don't apply to object detection — this needs its own eval, using precision/recall/IoU against ground-truth bounding boxes, the same family of metrics used to evaluate any real detector (this is the same evaluation family your thesis used for YOLOv11/Mask R-CNN/SAM benchmarking).
+Text RAG metrics (faithfulness, lexical F1) don't apply to object detection — this needs its own eval, using precision/recall/IoU against ground-truth bounding boxes, the same family of metrics used to evaluate any real detector.
 
 ### Quick smoke test (no labeling required)
 
@@ -345,4 +345,4 @@ print(note)  # should flag the 2 vs 3 mismatch
 "
 ```
 
-If it prints a mismatch note, the cross-check is working. This is your interview talking point: two independent methods (a generative description vs. a real detector's measurement) checking each other, and disagreeing when they should.
+If it prints a mismatch note, the cross-check is working. The point is that two independent methods (a generative description vs. a real detector's measurement) checking each other, and disagreeing when they should.

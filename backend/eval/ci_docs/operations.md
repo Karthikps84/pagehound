@@ -1,4 +1,4 @@
-# Nexus AI operations
+# PageHound operations
 
 Indexing is incremental. The index remembers each file's size and modified time, and on every
 change only new or changed files are embedded, while the chunks of removed files are deleted.

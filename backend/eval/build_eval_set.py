@@ -17,7 +17,7 @@ Each entry has:
 
 Usage:
     python eval/build_eval_set.py
-    python eval/build_eval_set.py --files resume.pdf paper.pdf
+    python eval/build_eval_set.py --files manual.pdf paper.pdf
     python eval/build_eval_set.py --per-file 5 --include-hard
 
 The script generates PAIRS_PER_FILE pairs per document. Review
