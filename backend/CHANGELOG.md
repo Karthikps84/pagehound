@@ -1,5 +1,23 @@
 # Changelog
 
+## [3.0.0](https://github.com/Karthikps84/pagehound/compare/v2.1.1...v3.0.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* /auth/register, /auth/login, /auth/me and ALLOW_SIGNUP are removed. Get a token from POST /auth/guest. Documents uploaded under old accounts stay on disk in USERS_ROOT but are no longer shown in the app.
+
+### Features
+
+* replace accounts with a private space per visitor ([7950eb1](https://github.com/Karthikps84/pagehound/commit/7950eb13de6fc9e5179bb413c187b0195237c75e))
+* turn off the web search fallback in demo mode ([e277b35](https://github.com/Karthikps84/pagehound/commit/e277b350cea46871449bd4663dd7a3532b9f37ba))
+
+
+### Documentation
+
+* update README, diagrams and guides for private spaces and demo … ([86f9f95](https://github.com/Karthikps84/pagehound/commit/86f9f958dc82d2a38f5206466370c309feb89902))
+* update README, diagrams and guides for private spaces and demo mode ([2ea598f](https://github.com/Karthikps84/pagehound/commit/2ea598f6d9048a235c8b407e30b286c1814047b4))
+
 ## [2.1.1](https://github.com/Karthikps84/pagehound/compare/v2.1.0...v2.1.1) (2026-12-16)
 
 
