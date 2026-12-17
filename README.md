@@ -232,7 +232,7 @@ Deployment settings are environment variables, documented in [.env.example](.env
 |---|---|---|
 | `NVIDIA_API_KEY` | required | LLM, vision and embedding models |
 | `AUTH_SECRET` | generated | Signs visitor tokens. Set it on a server |
-| `DEMO_MODE` | `false` | Turn on for a public site: 5 files and 30 questions per visitor, files deleted after 24 hours |
+| `DEMO_MODE` | `false` | Turn on for a public site: 5 files and 30 questions per visitor, files deleted after 24 hours, no web search fallback |
 | `CORS_ORIGINS` | `http://localhost:3000` | Web origins allowed to call the API |
 | `MAX_UPLOAD_MB` | `50` | Per-file upload limit |
 | `SERPER_API_KEY` | off | Enables web-search fallback |

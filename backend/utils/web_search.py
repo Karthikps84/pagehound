@@ -13,6 +13,7 @@ from functools import lru_cache
 import requests
 from dotenv import load_dotenv
 
+import config
 from utils.logger import get_logger
 logger = get_logger("web_search")
 
@@ -32,6 +33,8 @@ def _get_api_key() -> str:
 
 
 def web_search(query: str, num_results: int = 5) -> list[dict]:
+    if config.DEMO_MODE:  # visitors are told their data goes to NVIDIA only
+        return []
     try:
         resp = requests.post(
             SERPER_URL,

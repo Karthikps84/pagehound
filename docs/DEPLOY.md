@@ -46,7 +46,7 @@ Public**.
    |---|---|---|
    | `NVIDIA_API_KEY` | Secret | your NVIDIA key |
    | `AUTH_SECRET` | Secret | a long random string (`python -c "import secrets; print(secrets.token_hex(32))"`) |
-   | `DEMO_MODE` | Variable | `true`. Limits each visitor and deletes their files after 24 hours. **Don't skip this on a public link** |
+   | `DEMO_MODE` | Variable | `true`. Limits each visitor, deletes their files after 24 hours and turns off web search. **Don't skip this on a public link** |
    | `MAX_UPLOAD_MB` | Variable | `10` |
    | `CORS_ORIGINS` | Variable | your Vercel URL, e.g. `https://pagehound.vercel.app` (add it after step 3) |
 
