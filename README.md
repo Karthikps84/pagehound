@@ -18,23 +18,23 @@ a private space for every visitor, no sign-up. **FastAPI** + **Next.js**, runnin
 
 </div>
 
-<p align="center"><img src="docs/demo.gif" alt="PageHound answering a question with streamed text and source citations" width="800"></p>
+<p align="center"><img src="docs/demo.gif" alt="Opening PageHound, loading the sample file with one click, and getting a streamed answer with source citations" width="800"></p>
 
 ## 🏗️ How it works
 
 <p align="center">
   <a href="docs/how-it-works.svg">
-    <img src="docs/how-it-works.svg" alt="Animated subway map of PageHound. Five routes: uploading a file, asking a question, asking a multi-step question, asking about a picture, and falling back to web search when the documents have no answer." width="100%">
+    <img src="docs/how-it-works.svg" alt="Animated subway map of PageHound. Five routes: uploading a file, asking a question, asking a multi-step question, asking about a picture, and what happens when the documents have no answer. Uploaded files and their index sit inside a private space per browser." width="100%">
   </a>
 </p>
 
 | | When you... | The code that runs |
 |:-:|---|---|
-| 🟢 | **upload a file** | `api` → `loaders` → `vectorstore` (split, embed, index) |
+| 🟢 | **upload a file** | `api` → `loaders` → `vectorstore` (split, embed, index into your private space) |
 | 🟣 | **ask a question** | `api` → `router` → `retriever` → `qa` → `verifier` |
 | 🟡 | **ask something big** | `api` → `router` → `planner` → `supervisor` → specialist agents → `verifier` |
 | 🩷 | **attach a picture** | `api` → `image` (vision model) or `vision_analysis` (YOLO) |
-| 🔵 | **ask what your files don't know** | `api` → `router` → `retriever` → `web_search` → `qa` (needs `SERPER_API_KEY`) |
+| 🔵 | **ask what your files don't know** | self-hosted: `retriever` → `web_search` → `qa` (needs `SERPER_API_KEY`). Public demo: *"I couldn't find that in your document."* |
 
 <details>
 <summary><b>🔬 Zoom in: every module and how they connect</b></summary>
@@ -58,7 +58,8 @@ flowchart TB
         main["main.py<br/>endpoints"]
         auth["auth.py<br/>private visitor spaces"]
         sess["sessions.py<br/>chat sessions"]
-        sys["systems.py<br/>one system per user"]
+        sys["systems.py<br/>one system per visitor"]
+        demo["demo.py<br/>limits, 24h cleanup"]
         sch["schemas.py<br/>request models"]
     end
 
@@ -124,6 +125,8 @@ flowchart TB
     main --> auth
     main --> sess
     main --> sys
+    main --> demo
+    demo --> sys
     main --> sch
     main --> up
     sess --> mem
@@ -164,6 +167,33 @@ flowchart TB
 
 Design decisions and known limits are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## 🔐 No sign-up, and your files stay yours
+
+```mermaid
+flowchart LR
+    open(["🌐 Open the page"]) --> space["🔒 You get your own<br/>private space"]
+    space --> up["📄 Upload a document"]
+    space --> sample["✨ or try the sample file"]
+    up --> ask["💬 Ask about it"]
+    sample --> ask
+    ask --> found{"Is the answer<br/>in your files?"}
+    found -->|yes| cite["✅ Answer, with the<br/>page it came from"]
+    found -->|"no, on your laptop"| web["🔎 Web search<br/>(if you added a Serper key)"]
+    found -->|"no, on a public demo"| nope["🤷 I couldn't find that<br/>in your document"]
+```
+
+There are no accounts. Your browser gets its own folder and its own search index, and no other visitor can read either.
+One setting, `DEMO_MODE`, decides how it behaves:
+
+| | On your laptop (default) | On a public site (`DEMO_MODE=true`) |
+|---|---|---|
+| Files per visitor | no limit | 5 |
+| Questions per visitor | no limit | 30, and 500 a day for the whole site |
+| Files are deleted | when you delete them | automatically, after 24 hours |
+| The answer isn't in your files | web search, if you set `SERPER_API_KEY` | it says so. Web search is off |
+
+Either way, documents and questions are processed by NVIDIA NIM.
+
 ## ⚡ Quick start
 
 You need Docker and a free key from [build.nvidia.com](https://build.nvidia.com).
@@ -176,6 +206,9 @@ docker compose up --build
 ```
 
 Open **http://localhost:3000**, drop in a file and ask about it. No sign-up. No file handy? Click *try it with a sample file*.
+
+> **Putting it on the internet?** Set `DEMO_MODE=true` first, or anyone with the link can use your NVIDIA key without limits.
+> See the [deploy guide](docs/DEPLOY.md).
 
 <details>
 <summary><b>Run it without Docker</b></summary>
@@ -205,7 +238,7 @@ There is also the original Streamlit UI (`cd backend && uv run streamlit run app
 
 | | |
 |---|---|
-| **Tests** | 90+ unit and API tests that run in seconds with no API keys, including regression tests for cross-user file access |
+| **Tests** | 110+ unit and API tests that run in seconds with no API keys, including regression tests for cross-visitor file access |
 | **Quality gate** | 30 questions against a reference corpus, run on the real models; CI fails below 80% |
 | **CI/CD** | Lint, tests and build on every PR, CodeQL, Dependabot, semantic versioning with release-please, Docker images on GHCR |
 | **Security** | per-visitor isolation with signed tokens, rate limiting, upload limits, a demo mode with usage caps and automatic deletion, no internal errors in API responses |
@@ -235,7 +268,7 @@ Deployment settings are environment variables, documented in [.env.example](.env
 | `DEMO_MODE` | `false` | Turn on for a public site: 5 files and 30 questions per visitor, files deleted after 24 hours, no web search fallback |
 | `CORS_ORIGINS` | `http://localhost:3000` | Web origins allowed to call the API |
 | `MAX_UPLOAD_MB` | `50` | Per-file upload limit |
-| `SERPER_API_KEY` | off | Enables web-search fallback |
+| `SERPER_API_KEY` | off | Enables web-search fallback. Never used when `DEMO_MODE=true` |
 
 Models and retrieval knobs live in [backend/config.py](backend/config.py).
 
