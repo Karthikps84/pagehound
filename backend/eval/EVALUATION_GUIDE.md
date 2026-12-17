@@ -1,6 +1,6 @@
 # RAG Evaluation Guide — Step by Step
 
-This guide walks you through evaluating whether your Multi-Agent RAG system returns correct answers. Follow the steps in order.
+This guide walks you through evaluating whether PageHound returns correct answers. Follow the steps in order, with `DEMO_MODE` off.
 
 ---
 
@@ -167,8 +167,8 @@ avg_lexical_f1          Token-overlap F1 between answer and ground truth
 The system is hallucinating. Most likely cause: the retrieved chunks don't contain the answer, so the LLM fills in from its training data instead.
 
 **Fixes to try in order:**
-1. Lower `SIMILARITY_THRESHOLD` in `config.py` from 0.45 → 0.35 — makes it harder to fall through to web search prematurely.
-2. Increase `SIMILARITY_TOP_K` from 8 → 12 — retrieves more candidates before reranking.
+1. Lower `SIMILARITY_THRESHOLD` in `config.py` from 0.12 → 0.08 — makes it harder to fall through to web search prematurely.
+2. Increase `SIMILARITY_TOP_K` from 10 → 15 — retrieves more candidates before reranking.
 3. Increase `CHUNK_SIZE` from 900 → 1200 — chunks with more context are less likely to be orphaned facts.
 4. Check if ENABLE_RERANK = True — reranking significantly improves which chunks are actually used.
 
@@ -189,7 +189,7 @@ Too many questions fall through to web search instead of being answered from you
 
 ```python
 # config.py
-SIMILARITY_THRESHOLD = 0.38  # try lower values in 0.05 increments
+SIMILARITY_THRESHOLD = 0.10  # default is 0.12; try lower values in 0.02 increments
 ```
 
 Run `python eval/run_eval.py --skip-ragas --skip-deepeval` after each change to see if local_routing_rate improves.

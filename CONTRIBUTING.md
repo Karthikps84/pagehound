@@ -13,6 +13,9 @@ make api               # terminal 1
 make web               # terminal 2
 ```
 
+The app runs without limits by default. To work on the public-demo behaviour (limits, auto-deletion, the privacy
+notice), start the API with `DEMO_MODE=true make api`.
+
 ## Before you open a PR
 
 - `make check` runs lint, tests and the frontend build, the same things CI runs. Tests need no API keys.
