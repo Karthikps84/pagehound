@@ -4,18 +4,15 @@ from typing import Any, Optional
 from pydantic import BaseModel, Field
 
 
-class AuthRequest(BaseModel):
-    username: str
-    password: str
-
-
-class AuthResponse(BaseModel):
+class GuestResponse(BaseModel):
     token: str
-    username: str
 
 
-class MeResponse(BaseModel):
-    username: str
+class SpaceResponse(BaseModel):
+    demo: bool
+    max_files: Optional[int] = None
+    questions_left: Optional[int] = None
+    ttl_hours: Optional[int] = None
 
 
 class SessionCreateResponse(BaseModel):

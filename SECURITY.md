@@ -8,8 +8,10 @@ private report, with steps to reproduce. Fixes are released against the latest v
 ## Running PageHound safely
 
 - Set a long random `AUTH_SECRET` and serve both services over HTTPS.
-- Set `ALLOW_SIGNUP=false` after creating your accounts. Every user spends your NVIDIA API key.
+- There are no accounts: anyone who can open the page can use it, in their own private space, and spends your NVIDIA API
+  key. If the page is public, set `DEMO_MODE=true`. If it should not be public, put it behind your proxy's authentication.
 - Set `CORS_ORIGINS` to your web address only.
-- Login and sign-up are rate limited per client IP, in memory. Behind a reverse proxy, also rate limit at the proxy.
+- Creating spaces is rate limited per client IP, in memory. Behind a reverse proxy, also rate limit at the proxy.
+- Demo limits are per space. Clearing browser storage gives a new space, so `DEMO_MAX_QUESTIONS_TOTAL` is what caps your bill.
 - Document text and questions are sent to NVIDIA NIM for embedding and generation, and search queries go to Serper
   if you set `SERPER_API_KEY`. Do not index documents you are not allowed to send to those services.

@@ -6,7 +6,7 @@
 
 | Path | Responsibility |
 |---|---|
-| `backend/api/` | HTTP layer: auth, request validation, SSE streaming. No model logic. |
+| `backend/api/` | HTTP layer: visitor spaces, request validation, SSE streaming, demo limits. No model logic. |
 | `backend/graph/` | LangGraph workflow: analyze, plan, execute, finalize. |
 | `backend/agents/` | One class per specialist (QA, summarizer, comparison, table, code, image, verifier, ...). |
 | `backend/retriever/` | Dense + BM25 search, reciprocal rank fusion, MMR. |
@@ -41,5 +41,6 @@
 ## Known limits
 
 - Sessions, rate limits and caches live in process memory: run one API replica, or move them to Redis first.
-- Accounts are stored on local disk under `USERS_ROOT`: mount it on persistent storage and back it up.
+- Visitor spaces are folders under `USERS_ROOT`: mount it on persistent storage and back it up if you self-host.
+- A space belongs to a browser. Clearing its storage, or switching devices, gives a new empty space.
 - Chroma runs embedded. A large multi-tenant deployment would want a vector database server.

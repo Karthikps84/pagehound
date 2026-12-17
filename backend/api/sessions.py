@@ -6,7 +6,7 @@ from agents.memory import MemoryAgent
 
 class SessionStore:
     """In-process (owner, session_id) -> MemoryAgent map. A session id from
-    one account is never usable by another."""
+    one visitor is never usable by another."""
 
     def __init__(self, max_sessions: int = 5000):
         self._max_sessions = max_sessions

@@ -10,7 +10,7 @@ cp .env.example .env        # set NVIDIA_API_KEY (and a long random AUTH_SECRET 
 docker compose up --build
 ```
 
-Open http://localhost:3000. Accounts, documents and indexes live in the `pagehound-users` Docker
+Open http://localhost:3000. Documents and indexes live in the `pagehound-users` Docker
 volume, so they survive restarts. To put it on a public server, set `CORS_ORIGINS` to your web
 address, build the web image with `NEXT_PUBLIC_API_URL` pointing at the API address, and put both
 behind HTTPS (Caddy or nginx).
@@ -46,11 +46,13 @@ Public**.
    |---|---|---|
    | `NVIDIA_API_KEY` | Secret | your NVIDIA key |
    | `AUTH_SECRET` | Secret | a long random string (`python -c "import secrets; print(secrets.token_hex(32))"`) |
+   | `DEMO_MODE` | Variable | `true`. Limits each visitor, deletes their files after 24 hours and turns off web search. **Don't skip this on a public link** |
+   | `MAX_UPLOAD_MB` | Variable | `10` |
    | `CORS_ORIGINS` | Variable | your Vercel URL, e.g. `https://pagehound.vercel.app` (add it after step 3) |
 
 The API will be at `https://<your-user>-<space-name>.hf.space`. Check `/health`.
 
-> The free Space has a **temporary disk**: accounts and uploaded documents are wiped whenever it
+> The free Space has a **temporary disk**: uploaded documents are wiped whenever it
 > restarts. That is fine for a demo. For real use, add persistent storage (paid) and set
 > `USERS_ROOT=/data/users`, or use Option A.
 

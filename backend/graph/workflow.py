@@ -61,6 +61,10 @@ logger = get_logger("workflow")
 API_KEY = os.getenv("NVIDIA_API_KEY")
 
 
+def _not_found() -> dict:
+    return {"answer": "I couldn't find that in your document.", "sources": [], "route": "local", "context": ""}
+
+
 class MultiAgentSystem:
     def __init__(self, data_dir=config.DATA_DIR, storage_dir=config.STORAGE_DIR):
         setup_langsmith()
@@ -225,6 +229,8 @@ class MultiAgentSystem:
             resolved_question = state.resolved_query or step.instruction
             if artifacts.max_score >= config.SIMILARITY_THRESHOLD:
                 result = self.qa.answer_local(resolved_question, artifacts.docs, history_str)
+            elif config.DEMO_MODE:
+                result = _not_found()
             else:
                 result = self.qa.answer_web(resolved_question, history_str)
             state.route = result["route"]
@@ -476,6 +482,9 @@ class MultiAgentSystem:
                 "chain": self.qa.chain,
                 "inputs": {"context": context, "question": resolved_question, "history": history_str},
             }
+
+        if config.DEMO_MODE:
+            return {"streamable": False, "route": "local"}  # ask() answers with _not_found()
 
         # Same fix as the local branch: web search must use the
         # history-resolved query, not the raw follow-up text ("explain more

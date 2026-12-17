@@ -11,7 +11,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - pagehound-users:/app/users # accounts, documents and indexes survive restarts
+      - pagehound-users:/app/users # documents and indexes survive restarts
     restart: unless-stopped
 
   web:

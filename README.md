@@ -5,7 +5,7 @@
 ### Ask your documents anything. Get an answer with the page it came from.
 
 Self-hosted, multi-agent RAG: **LangGraph** agents, hybrid search, streamed answers with citations,
-private per-user libraries. **FastAPI** + **Next.js**, running on free **NVIDIA NIM** models.
+a private space for every visitor, no sign-up. **FastAPI** + **Next.js**, running on free **NVIDIA NIM** models.
 
 [![CI](https://github.com/Karthikps84/pagehound/actions/workflows/ci.yml/badge.svg)](https://github.com/Karthikps84/pagehound/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
@@ -56,7 +56,7 @@ flowchart TB
     subgraph http["🔐 api/"]
         direction LR
         main["main.py<br/>endpoints"]
-        auth["auth.py<br/>accounts, tokens"]
+        auth["auth.py<br/>private visitor spaces"]
         sess["sessions.py<br/>chat sessions"]
         sys["systems.py<br/>one system per user"]
         sch["schemas.py<br/>request models"]
@@ -175,7 +175,7 @@ cp .env.example .env      # put your NVIDIA_API_KEY in .env
 docker compose up --build
 ```
 
-Open **http://localhost:3000**, create an account, drop in a file and ask about it.
+Open **http://localhost:3000**, drop in a file and ask about it. No sign-up. No file handy? Click *try it with a sample file*.
 
 <details>
 <summary><b>Run it without Docker</b></summary>
@@ -198,7 +198,7 @@ There is also the original Streamlit UI (`cd backend && uv run streamlit run app
 - 📌 **Shows its source**: answers carry `[file p.X]` citations
 - ⚡ **Streams**: words appear as the model writes them
 - 🧮 **Does more than Q&A**: summaries, document comparison, table extraction, code, and object detection on images
-- 🔐 **Keeps libraries private**: every user gets their own documents and their own index
+- 🔐 **Private without an account**: every browser gets its own documents and its own index, with nothing to sign up for
 - ♻️ **Indexes incrementally**: add a file and only that file is embedded; a failed embedding call is retried later
 
 ## 🛠️ Built like a product
@@ -208,16 +208,17 @@ There is also the original Streamlit UI (`cd backend && uv run streamlit run app
 | **Tests** | 90+ unit and API tests that run in seconds with no API keys, including regression tests for cross-user file access |
 | **Quality gate** | 30 questions against a reference corpus, run on the real models; CI fails below 80% |
 | **CI/CD** | Lint, tests and build on every PR, CodeQL, Dependabot, semantic versioning with release-please, Docker images on GHCR |
-| **Security** | scrypt password hashing, signed tokens, per-user isolation, login rate limiting, upload limits, no internal errors in API responses |
+| **Security** | per-visitor isolation with signed tokens, rate limiting, upload limits, a demo mode with usage caps and automatic deletion, no internal errors in API responses |
 | **Operations** | One-command Docker Compose, non-root containers, health checks, request IDs in logs |
 
 ## 🔌 API
 
-Interactive docs are at `http://localhost:8000/docs`. Everything except `/health` and `/auth/*` needs an `Authorization: Bearer <token>` header from `/auth/login`.
+Interactive docs are at `http://localhost:8000/docs`. Everything except `/health` and `/auth/guest` needs an `Authorization: Bearer <token>` header, with the token from `/auth/guest`.
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /auth/register`, `POST /auth/login`, `GET /auth/me` | Accounts and tokens |
+| `POST /auth/guest` | A new, empty, private space. Returns its token |
+| `GET /space`, `POST /sample` | Limits for this space / add the sample file to it |
 | `POST /ask/stream` | Server-sent events: `meta`, many `token`, then `done` with the full answer |
 | `POST /ask` | The same answer in one response |
 | `GET /files`, `POST /upload`, `DELETE /files/{name}` | Your documents |
@@ -230,8 +231,8 @@ Deployment settings are environment variables, documented in [.env.example](.env
 | Variable | Default | |
 |---|---|---|
 | `NVIDIA_API_KEY` | required | LLM, vision and embedding models |
-| `AUTH_SECRET` | generated | Signs login tokens. Set it on a server |
-| `ALLOW_SIGNUP` | `true` | Set to `false` once your accounts exist |
+| `AUTH_SECRET` | generated | Signs visitor tokens. Set it on a server |
+| `DEMO_MODE` | `false` | Turn on for a public site: 5 files and 30 questions per visitor, files deleted after 24 hours, no web search fallback |
 | `CORS_ORIGINS` | `http://localhost:3000` | Web origins allowed to call the API |
 | `MAX_UPLOAD_MB` | `50` | Per-file upload limit |
 | `SERPER_API_KEY` | off | Enables web-search fallback |
