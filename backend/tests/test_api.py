@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import config
+from api import demo
 from api import main as api_main
 from api.sessions import sessions
 from api.systems import systems
@@ -94,14 +95,16 @@ def client(monkeypatch, tmp_path):
 
     monkeypatch.setattr(systems, "get", fake_get)
     sessions._sessions.clear()
-    api_main._auth_attempts.clear()
+    api_main._new_space_attempts.clear()
+    demo._site.update(day="", used=0)
+    monkeypatch.setattr(config, "DEMO_MODE", False)
     with TestClient(api_main.app) as c:
         c.fakes = fakes
         yield c
 
 
-def _register(client, name="alice", password="correct horse"):
-    r = client.post("/auth/register", json={"username": name, "password": password})
+def _visitor(client):
+    r = client.post("/auth/guest")
     assert r.status_code == 200, r.text
     return {"Authorization": f"Bearer {r.json()['token']}"}
 
@@ -111,46 +114,57 @@ def test_health_ok(client):
     assert body == {"status": "ok", "initialized": True}
 
 
-def test_endpoints_require_login(client):
+def test_endpoints_require_a_space_token(client):
     assert client.get("/files").status_code == 401
     assert client.post("/sessions").status_code == 401
+    assert client.post("/sample").status_code == 401
     assert client.post("/ask", json={"session_id": "x", "question": "hi"}).status_code == 401
     assert client.get("/files", headers={"Authorization": "Bearer junk"}).status_code == 401
 
 
-def test_register_login_and_me(client):
-    headers = _register(client)
-    assert client.get("/auth/me", headers=headers).json() == {"username": "alice"}
-    ok = client.post("/auth/login", json={"username": "ALICE", "password": "correct horse"})
-    assert ok.status_code == 200
-    bad = client.post("/auth/login", json={"username": "alice", "password": "wrong password"})
-    assert bad.status_code == 401
+def test_there_are_no_accounts(client):
+    body = {"username": "alice", "password": "correct horse"}
+    assert client.post("/auth/register", json=body).status_code == 404
+    assert client.post("/auth/login", json=body).status_code == 404
 
 
-def test_register_validation(client):
-    _register(client)
-    assert client.post("/auth/register", json={"username": "alice", "password": "another pass"}).status_code == 400
-    assert client.post("/auth/register", json={"username": "bob", "password": "short"}).status_code == 400
-    assert client.post("/auth/register", json={"username": "a b!", "password": "long enough pw"}).status_code == 400
-
-
-def test_register_seeds_sample_doc(client, tmp_path):
+def test_a_new_space_starts_empty(client, tmp_path):
     (tmp_path / "shared_data").mkdir()
     (tmp_path / "shared_data" / "sample.md").write_text("# sample")
-    _register(client, "carol")
-    seeded = list((tmp_path / "users").glob("*/data/sample.md"))
-    assert len(seeded) == 1
+    (tmp_path / "shared_data" / "owners-private-notes.md").write_text("mine")
+    assert client.get("/files", headers=_visitor(client)).json()["files"] == []
+
+
+def test_sample_is_added_only_when_asked_for_and_only_to_that_visitor(client, tmp_path):
+    (tmp_path / "shared_data").mkdir()
+    (tmp_path / "shared_data" / "sample.md").write_text("# sample")
+    curious, other = _visitor(client), _visitor(client)
+    assert client.post("/sample", headers=curious).json()["saved"] == ["sample.md"]
+    assert client.get("/files", headers=curious).json()["files"] == ["sample.md"]
+    assert client.get("/files", headers=other).json()["files"] == []
+
+
+def test_server_without_a_sample_says_so(client):
+    assert client.post("/sample", headers=_visitor(client)).status_code == 404
 
 
 def test_expired_token_rejected(client):
-    from api.auth import User, issue_token
+    from api.auth import issue_token, new_space
 
-    token = issue_token(User(id="u1", username="x"), ttl=-10)
+    token = issue_token(new_space(), ttl=-10)
     assert client.get("/files", headers={"Authorization": f"Bearer {token}"}).status_code == 401
 
 
+def test_token_for_a_space_that_is_gone_is_rejected(client):
+    from api.auth import User, issue_token
+
+    token = issue_token(User(id="guest-never-existed"))
+    assert client.get("/files", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+    assert not (config.USERS_ROOT / "guest-never-existed").exists()
+
+
 def test_list_files(client):
-    headers = _register(client)
+    headers = _visitor(client)
     client.get("/files", headers=headers)  # creates the fake system
     fake = next(iter(client.fakes.values()))
     (fake.data_dir / "a.pdf").write_bytes(b"x")
@@ -161,7 +175,7 @@ def test_list_files(client):
 
 
 def test_ask_returns_answer(client):
-    headers = _register(client)
+    headers = _visitor(client)
     sid = client.post("/sessions", headers=headers).json()["session_id"]
     body = client.post("/ask", json={"session_id": sid, "question": "What is X?"}, headers=headers).json()
     assert body["answer"] == "answer to: What is X?"
@@ -169,7 +183,7 @@ def test_ask_returns_answer(client):
 
 
 def test_ask_creates_session_on_the_fly_if_unknown(client):
-    headers = _register(client)
+    headers = _visitor(client)
     resp = client.post("/ask", json={"session_id": "does-not-exist-yet", "question": "hi"}, headers=headers)
     assert resp.status_code == 200
 
@@ -183,7 +197,7 @@ def _parse_sse(text):
 
 
 def test_ask_stream_sends_tokens_then_done(client):
-    headers = _register(client)
+    headers = _visitor(client)
     r = client.post("/ask/stream", json={"session_id": "s", "question": "hi"}, headers=headers)
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/event-stream")
@@ -197,7 +211,7 @@ def test_ask_stream_sends_tokens_then_done(client):
 
 
 def test_ask_stream_falls_back_to_done_only(client):
-    headers = _register(client)
+    headers = _visitor(client)
     client.get("/files", headers=headers)
     next(iter(client.fakes.values())).stream_mode = "none"
     events = _parse_sse(client.post("/ask/stream", json={"session_id": "s", "question": "hi"}, headers=headers).text)
@@ -206,7 +220,7 @@ def test_ask_stream_falls_back_to_done_only(client):
 
 
 def test_ask_image(client):
-    headers = _register(client)
+    headers = _visitor(client)
     sid = client.post("/sessions", headers=headers).json()["session_id"]
     files = {"file": ("test.png", b"fake-bytes", "image/png")}
     resp = client.post("/ask/image", data={"session_id": sid, "question": "what's this?"}, files=files, headers=headers)
@@ -215,7 +229,7 @@ def test_ask_image(client):
 
 
 def test_ask_vision_analysis(client):
-    headers = _register(client)
+    headers = _visitor(client)
     sid = client.post("/sessions", headers=headers).json()["session_id"]
     files = {"file": ("test.png", b"fake-bytes", "image/png")}
     resp = client.post("/ask/vision-analysis", data={"session_id": sid}, files=files, headers=headers)
@@ -224,7 +238,7 @@ def test_ask_vision_analysis(client):
 
 
 def test_upload_saves_supported_file_into_user_dir(client):
-    headers = _register(client)
+    headers = _visitor(client)
     files = {"files": ("note.txt", b"hello world", "text/plain")}
     body = client.post("/upload", files=files, headers=headers).json()
     assert body["saved"] == ["note.txt"] and body["skipped"] == []
@@ -234,14 +248,14 @@ def test_upload_saves_supported_file_into_user_dir(client):
 
 
 def test_upload_skips_unsupported_extension(client):
-    headers = _register(client)
+    headers = _visitor(client)
     files = {"files": ("script.exe", b"binary", "application/octet-stream")}
     body = client.post("/upload", files=files, headers=headers).json()
     assert body["saved"] == [] and body["skipped"] == ["script.exe"]
 
 
 def test_upload_cannot_escape_data_dir(client, tmp_path):
-    headers = _register(client)
+    headers = _visitor(client)
     files = {"files": ("../../evil.txt", b"pwn", "text/plain")}
     body = client.post("/upload", files=files, headers=headers).json()
     assert body["saved"] == ["evil.txt"]
@@ -251,7 +265,7 @@ def test_upload_cannot_escape_data_dir(client, tmp_path):
 
 
 def test_delete_file(client):
-    headers = _register(client)
+    headers = _visitor(client)
     client.post("/upload", files={"files": ("note.txt", b"hi", "text/plain")}, headers=headers)
     fake = next(iter(client.fakes.values()))
     resp = client.delete("/files/note.txt", headers=headers)
@@ -263,9 +277,8 @@ def test_delete_file(client):
     assert client.delete("/files/..%2Fsecret.txt", headers=headers).status_code in (400, 404)
 
 
-def test_users_cannot_see_each_others_files_or_sessions(client):
-    alice = _register(client, "alice")
-    bob = _register(client, "bobby")
+def test_visitors_cannot_see_each_others_files_or_sessions(client):
+    alice, bob = _visitor(client), _visitor(client)
     client.post("/upload", files={"files": ("alice-only.txt", b"x", "text/plain")}, headers=alice)
     assert client.get("/files", headers=bob).json()["files"] == []
     assert client.delete("/files/alice-only.txt", headers=bob).status_code == 404
@@ -276,24 +289,17 @@ def test_users_cannot_see_each_others_files_or_sessions(client):
 
 
 # ── hardening ─────────────────────────────────────────────────────────────
-def test_login_is_rate_limited(client):
-    body = {"username": "nobody", "password": "wrong password"}
-    for _ in range(api_main.AUTH_ATTEMPTS_PER_MINUTE):
-        assert client.post("/auth/login", json=body).status_code == 401
-    blocked = client.post("/auth/login", json=body)
+def test_creating_spaces_is_rate_limited(client):
+    for _ in range(api_main.NEW_SPACES_PER_MINUTE):
+        assert client.post("/auth/guest").status_code == 200
+    blocked = client.post("/auth/guest")
     assert blocked.status_code == 429
     assert blocked.headers["retry-after"] == "60"
 
 
-def test_signup_can_be_closed(client, monkeypatch):
-    monkeypatch.setenv("ALLOW_SIGNUP", "false")
-    r = client.post("/auth/register", json={"username": "mallory", "password": "long enough pw"})
-    assert r.status_code == 403
-
-
 @pytest.mark.parametrize("method", ["ask", "answer_about_uploaded_image", "analyze_uploaded_image"])
 def test_internal_errors_are_not_shown_to_the_client(client, monkeypatch, method):
-    headers = _register(client)
+    headers = _visitor(client)
 
     def boom(*args, **kwargs):
         raise RuntimeError("password for db-prod-7 is hunter2")
@@ -311,21 +317,21 @@ def test_internal_errors_are_not_shown_to_the_client(client, monkeypatch, method
 
 @pytest.mark.parametrize("path", ["/ask/image", "/ask/vision-analysis"])
 def test_oversized_image_is_rejected(client, monkeypatch, path):
-    headers = _register(client)
+    headers = _visitor(client)
     monkeypatch.setattr(config, "MAX_UPLOAD_MB", 1)
     files = {"file": ("big.png", b"x" * (1024 * 1024 + 1), "image/png")}
     assert client.post(path, data={"session_id": "s"}, files=files, headers=headers).status_code == 413
 
 
 def test_oversized_document_is_skipped(client, monkeypatch):
-    headers = _register(client)
+    headers = _visitor(client)
     monkeypatch.setattr(config, "MAX_UPLOAD_MB", 1)
     files = {"files": ("big.txt", b"x" * (1024 * 1024 + 1), "text/plain")}
     assert client.post("/upload", files=files, headers=headers).json()["skipped"] == ["big.txt"]
 
 
 def test_overlong_question_is_rejected(client):
-    headers = _register(client)
+    headers = _visitor(client)
     r = client.post("/ask", json={"session_id": "s", "question": "x" * 8001}, headers=headers)
     assert r.status_code == 422
 
@@ -343,3 +349,112 @@ def test_session_store_is_bounded():
     store.create("u")
     assert len(store._sessions) == 2
     assert ("u", first) not in store._sessions
+
+
+# ── public demo: limits and cleanup ───────────────────────────────────────
+@pytest.fixture
+def demo_mode(client, monkeypatch):
+    monkeypatch.setattr(config, "DEMO_MODE", True)
+    monkeypatch.setattr(config, "DEMO_MAX_FILES", 2)
+    monkeypatch.setattr(config, "DEMO_MAX_QUESTIONS", 3)
+    monkeypatch.setattr(config, "DEMO_MAX_QUESTIONS_TOTAL", 5)
+
+
+def _ask(client, headers):
+    return client.post("/ask", json={"session_id": "s", "question": "hi"}, headers=headers)
+
+
+def _upload(client, headers, *names):
+    files = [("files", (n, b"hello", "text/plain")) for n in names]
+    return client.post("/upload", files=files, headers=headers)
+
+
+def test_no_limits_on_your_own_machine(client, monkeypatch):
+    monkeypatch.setattr(config, "DEMO_MAX_FILES", 1)
+    monkeypatch.setattr(config, "DEMO_MAX_QUESTIONS", 1)
+    me = _visitor(client)
+    assert _upload(client, me, "a.txt", "b.txt", "c.txt").status_code == 200
+    assert [_ask(client, me).status_code for _ in range(4)] == [200] * 4
+    assert client.get("/space", headers=me).json()["demo"] is False
+
+
+def test_demo_limits_questions_per_visitor(client, demo_mode):
+    me = _visitor(client)
+    assert client.get("/space", headers=me).json() == {
+        "demo": True, "max_files": 2, "questions_left": 3, "ttl_hours": 24,
+    }
+    assert [_ask(client, me).status_code for _ in range(3)] == [200] * 3
+    blocked = _ask(client, me)
+    assert blocked.status_code == 429 and "all 3 questions" in blocked.json()["detail"]
+    assert client.get("/space", headers=me).json()["questions_left"] == 0
+
+
+@pytest.mark.parametrize("path", ["/ask/stream", "/ask/image", "/ask/vision-analysis"])
+def test_every_way_of_asking_counts(client, demo_mode, monkeypatch, path):
+    monkeypatch.setattr(config, "DEMO_MAX_QUESTIONS", 0)
+    me = _visitor(client)
+    if path == "/ask/stream":
+        r = client.post(path, json={"session_id": "s", "question": "hi"}, headers=me)
+    else:
+        r = client.post(path, data={"session_id": "s"}, files={"file": ("x.png", b"x", "image/png")}, headers=me)
+    assert r.status_code == 429
+
+
+def test_demo_has_a_site_wide_daily_limit(client, demo_mode):
+    first, second = _visitor(client), _visitor(client)
+    assert [_ask(client, first).status_code for _ in range(3)] == [200] * 3
+    assert [_ask(client, second).status_code for _ in range(3)] == [200, 200, 429]
+
+
+def test_demo_limits_files(client, demo_mode):
+    me = _visitor(client)
+    assert _upload(client, me, "a.txt", "b.txt").status_code == 200
+    assert _upload(client, me, "a.txt").status_code == 200  # replacing a file is fine
+    blocked = _upload(client, me, "c.txt")
+    assert blocked.status_code == 429
+    assert client.get("/files", headers=me).json()["files"] == ["a.txt", "b.txt"]
+
+
+def _space_created(hours_ago):
+    import time
+
+    from api.auth import new_space
+
+    user = new_space()
+    (user.root / ".created").write_text(str(time.time() - hours_ago * 3600))
+    (user.data_dir / "cv.txt").write_text("private")
+    return user
+
+
+def test_cleanup_deletes_only_expired_guest_spaces(client, demo_mode):
+    old, recent = _space_created(hours_ago=25), _space_created(hours_ago=23)
+    assert demo.delete_expired_spaces() == 1
+    assert not old.root.exists()
+    assert (recent.data_dir / "cv.txt").exists()
+
+
+def test_cleanup_never_touches_folders_from_the_old_accounts(client, demo_mode):
+    import os
+
+    legacy = config.USERS_ROOT / "3f2a9c0e8b7d4e6f"
+    (legacy / "data").mkdir(parents=True)
+    (legacy / "data" / "thesis.pdf").write_bytes(b"keep me")
+    os.utime(legacy, (0, 0))
+    assert demo.delete_expired_spaces() == 0
+    assert (legacy / "data" / "thesis.pdf").read_bytes() == b"keep me"
+
+
+def test_cleanup_does_not_follow_symlinks(client, demo_mode, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep me")
+    config.USERS_ROOT.mkdir(parents=True, exist_ok=True)
+    (config.USERS_ROOT / "guest-link").symlink_to(outside, target_is_directory=True)
+    demo.delete_expired_spaces(now=9e12)
+    assert (outside / "keep.txt").exists()
+
+
+def test_nothing_is_deleted_on_your_own_machine(client):
+    old = _space_created(hours_ago=24 * 400)
+    assert demo.delete_expired_spaces() == 0
+    assert (old.data_dir / "cv.txt").exists()

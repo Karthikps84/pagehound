@@ -34,6 +34,11 @@ class SystemManager:
                     self._systems.popitem(last=False)
             return system
 
+    def evict(self, user: User) -> None:
+        with self._guard:
+            self._systems.pop(user.id, None)
+            self._locks.pop(user.id, None)
+
     def clear(self) -> None:
         with self._guard:
             self._systems.clear()

@@ -1,8 +1,7 @@
 # PageHound sample document
 
-This tiny file ships with the repo so a fresh clone can start and answer a first question.
-Replace it, or add your own PDFs, Word, Excel, PowerPoint, CSV, Markdown or image files to this
-folder, or upload them from the chat UI with the + button.
+This is a sample file, so you can see PageHound work before uploading anything of your own.
+Ask it a question, then try it with your own PDF, Word, Excel, PowerPoint, CSV, Markdown or image file.
 
 ## What is PageHound?
 

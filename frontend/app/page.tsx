@@ -4,23 +4,22 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import AuthScreen from "./auth-screen";
 import {
+  addSampleFile,
   analyzeImage,
   askImage,
   askStream,
-  AuthExpiredError,
   checkHealth,
-  clearToken,
   createSession,
   deleteFile,
-  fetchMe,
-  getToken,
+  getSpace,
   listFiles,
+  SpaceExpiredError,
   uploadFiles,
   type AskResponse,
   type FileInfo,
   type RetrievedDoc,
+  type SpaceInfo,
 } from "./api-client";
 
 interface Message {
@@ -232,7 +231,16 @@ function TypingIndicator() {
   );
 }
 
-function ChatApp({ username, onLogout }: { username: string; onLogout: () => void }) {
+function ChatApp({
+  initialSpace,
+  initialNotice,
+  onExpired,
+}: {
+  initialSpace: SpaceInfo;
+  initialNotice: string | null;
+  onExpired: () => void;
+}) {
+  const [space, setSpace] = useState(initialSpace);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -240,7 +248,7 @@ function ChatApp({ username, onLogout }: { username: string; onLogout: () => voi
   const [isUploading, setIsUploading] = useState(false);
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(initialNotice);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -250,6 +258,7 @@ function ChatApp({ username, onLogout }: { username: string; onLogout: () => voi
     filesRef.current = files;
   }, [files]);
   const [filesLoading, setFilesLoading] = useState(false);
+  const [filesLoaded, setFilesLoaded] = useState(false);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [scope, setScope] = useState<string[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -259,8 +268,8 @@ function ChatApp({ username, onLogout }: { username: string; onLogout: () => voi
   const [deleting, setDeleting] = useState<string | null>(null);
 
   function reportError(err: unknown, fallback: string) {
-    if (err instanceof AuthExpiredError) {
-      onLogout();
+    if (err instanceof SpaceExpiredError) {
+      onExpired();
       return;
     }
     setError(err instanceof Error ? err.message : fallback);
@@ -271,9 +280,10 @@ function ChatApp({ username, onLogout }: { username: string; onLogout: () => voi
     try {
       const list = await listFiles();
       setFiles(list);
+      setFilesLoaded(true);
       return list;
     } catch (err) {
-      if (err instanceof AuthExpiredError) onLogout();
+      reportError(err, "Could not load your files.");
       return [];
     } finally {
       setFilesLoading(false);
@@ -293,6 +303,20 @@ function ChatApp({ username, onLogout }: { username: string; onLogout: () => voi
       reportError(err, "Delete failed.");
     } finally {
       setDeleting(null);
+    }
+  }
+
+  async function handleSample() {
+    setIsUploading(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await addSampleFile();
+      await refreshFiles();
+    } catch (err) {
+      reportError(err, "Could not load the sample file.");
+    } finally {
+      setIsUploading(false);
     }
   }
 
@@ -339,7 +363,7 @@ function ChatApp({ username, onLogout }: { username: string; onLogout: () => voi
       })
       .catch((err) => {
         if (cancelled) return;
-        if (err instanceof AuthExpiredError) onLogout();
+        if (err instanceof SpaceExpiredError) onExpired();
         else setError("Could not reach the API. Is uvicorn running on port 8000?");
       });
     return () => {
@@ -356,6 +380,7 @@ function ChatApp({ username, onLogout }: { username: string; onLogout: () => voi
     const question = input.trim();
     const hasImage = imageFile !== null;
     if ((!question && !hasImage) || !sessionId || isSending) return;
+    if (!hasImage && files.length === 0) return;
 
     const userMsg: Message = {
       id: crypto.randomUUID(),
@@ -420,6 +445,7 @@ function ChatApp({ username, onLogout }: { username: string; onLogout: () => voi
       reportError(err, "Request failed.");
     } finally {
       setIsSending(false);
+      if (space.demo) getSpace().then(setSpace).catch(() => {});
     }
   }
 
@@ -457,11 +483,16 @@ function ChatApp({ username, onLogout }: { username: string; onLogout: () => voi
     }
   }
 
-  const suggestions = [
-    "Summarize the uploaded documents",
-    "Compare the key documents",
-    "What's in the data folder?",
-  ];
+  const onlySample = files.length === 1 && files[0].name === "sample.md";
+  const suggestions = onlySample
+    ? ["What is PageHound?", "Which agents does PageHound use?", "How does the retrieval step work?"]
+    : files.length > 1
+      ? ["Summarize my documents", "Compare my documents"]
+      : ["Summarize this document", "What are the key points?"];
+  const needsFile = filesLoaded && files.length === 0;
+  const privacyNote = space.demo
+    ? `Files are processed by NVIDIA and deleted after ${space.ttl_hours} hours. Don't upload anything private.`
+    : null;
 
   return (
     <div className="flex flex-1 bg-[var(--background)]">
@@ -535,19 +566,12 @@ function ChatApp({ username, onLogout }: { username: string; onLogout: () => voi
             transition={{ duration: 1.6, repeat: Infinity }}
           />
           {apiOnline === null ? "checking…" : apiOnline ? "online" : "offline"}
-          <span className="hidden text-xs text-zinc-400 sm:inline">· {username}</span>
-          <button
-            onClick={onLogout}
-            className="rounded-xl border border-[var(--surface-border)] px-2.5 py-1.5 text-xs hover:border-red-400 hover:text-red-500"
-          >
-            Sign out
-          </button>
         </div>
       </header>
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-6">
         <div className="mx-auto flex max-w-4xl flex-col gap-5">
-          {messages.length === 0 && (
+          {messages.length === 0 && filesLoaded && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -558,25 +582,56 @@ function ChatApp({ username, onLogout }: { username: string; onLogout: () => voi
                   <path d="M12 2a7 7 0 0 0-7 7v3.5L3 17h4a5 5 0 0 0 10 0h4l-2-4.5V9a7 7 0 0 0-7-7Z" />
                 </svg>
               </div>
-              <div>
-                <p className="text-base font-semibold text-zinc-700 dark:text-zinc-200">
-                  Ask anything about your documents
-                </p>
-                <p className="mt-1 text-sm text-zinc-400 dark:text-zinc-500">
-                  Upload a file below, or just start typing.
-                </p>
-              </div>
-              <div className="flex flex-wrap justify-center gap-2">
-                {suggestions.map((s) => (
+              {needsFile ? (
+                <>
+                  <div>
+                    <p className="text-lg font-semibold text-zinc-700 dark:text-zinc-200">Upload a document to start</p>
+                    <p className="mt-1 text-sm text-zinc-400 dark:text-zinc-500">
+                      PDF, Word, Excel, PowerPoint, CSV, text or an image. Only you can see it.
+                    </p>
+                  </div>
                   <button
-                    key={s}
-                    onClick={() => setInput(s)}
-                    className="rounded-full border border-zinc-200 bg-[var(--surface)] px-3 py-1.5 text-xs text-zinc-500 transition-colors hover:border-indigo-400 hover:text-indigo-500 dark:border-zinc-700 dark:text-zinc-400"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isUploading}
+                    className="gradient-ring rounded-xl px-6 py-3 text-sm font-medium text-white shadow-md shadow-indigo-500/20 transition-opacity disabled:opacity-50"
                   >
-                    {s}
+                    {isUploading ? "Reading your file…" : "Choose a file"}
                   </button>
-                ))}
-              </div>
+                  <p className="text-sm text-zinc-400 dark:text-zinc-500">
+                    or{" "}
+                    <button
+                      onClick={handleSample}
+                      disabled={isUploading}
+                      className="font-medium text-indigo-500 underline underline-offset-4 disabled:opacity-50 dark:text-indigo-300"
+                    >
+                      try it with a sample file
+                    </button>
+                  </p>
+                  {privacyNote && <p className="max-w-md text-xs text-zinc-400 dark:text-zinc-500">{privacyNote}</p>}
+                </>
+              ) : (
+                <>
+                  <div>
+                    <p className="text-base font-semibold text-zinc-700 dark:text-zinc-200">
+                      Ask anything about your {files.length === 1 ? "document" : "documents"}
+                    </p>
+                    <p className="mt-1 text-sm text-zinc-400 dark:text-zinc-500">
+                      {onlySample ? "The sample file is ready. Try one of these." : "Pick one below, or just start typing."}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {suggestions.map((s) => (
+                      <button
+                        key={s}
+                        onClick={() => setInput(s)}
+                        className="rounded-full border border-zinc-200 bg-[var(--surface)] px-3 py-1.5 text-xs text-zinc-500 transition-colors hover:border-indigo-400 hover:text-indigo-500 dark:border-zinc-700 dark:text-zinc-400"
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
             </motion.div>
           )}
           <AnimatePresence initial={false}>
@@ -770,20 +825,25 @@ function ChatApp({ username, onLogout }: { username: string; onLogout: () => voi
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Ask a question…"
+            placeholder={needsFile && !imageFile ? "Upload a document first…" : "Ask a question…"}
             rows={1}
-            disabled={!sessionId || isSending}
+            disabled={!sessionId || isSending || (files.length === 0 && !imageFile)}
             className="flex-1 resize-none rounded-xl border border-zinc-300 bg-[var(--background)] px-4 py-3 text-sm text-[var(--foreground)] outline-none transition-colors focus:border-indigo-500 disabled:opacity-50 dark:border-zinc-700"
           />
           <motion.button
             whileTap={{ scale: 0.95 }}
             onClick={handleSend}
-            disabled={!sessionId || isSending || (!input.trim() && !imageFile)}
+            disabled={!sessionId || isSending || (!imageFile && (!input.trim() || files.length === 0))}
             className="gradient-ring rounded-xl px-5 py-3 text-sm font-medium text-white shadow-md shadow-indigo-500/20 transition-opacity disabled:opacity-40"
           >
             Send
           </motion.button>
         </div>
+        {space.demo && !needsFile && (
+          <p className="mt-2 text-center text-[11px] text-zinc-400 dark:text-zinc-500">
+            {space.questions_left} question{space.questions_left === 1 ? "" : "s"} left today · {privacyNote}
+          </p>
+        )}
         </div>
       </div>
       </div>
@@ -792,36 +852,50 @@ function ChatApp({ username, onLogout }: { username: string; onLogout: () => voi
 }
 
 export default function Home() {
-  const [auth, setAuth] = useState<{ status: "loading" } | { status: "out" } | { status: "in"; username: string }>({
-    status: "loading",
-  });
+  const [state, setState] = useState<
+    | { status: "loading" }
+    | { status: "offline" }
+    | { status: "ready"; space: SpaceInfo; notice: string | null; key: number }
+  >({ status: "loading" });
+
+  function open(notice: string | null) {
+    getSpace()
+      // an old token is cleared by the failed call, so one retry gets a fresh space
+      .catch((err) => (err instanceof SpaceExpiredError ? getSpace() : Promise.reject(err)))
+      .then((space) => setState({ status: "ready", space, notice, key: Date.now() }))
+      .catch(() => setState({ status: "offline" }));
+  }
 
   useEffect(() => {
-    if (!getToken()) {
-      // token lives in localStorage (client-only), so it can only be read after mount
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setAuth({ status: "out" });
-      return;
-    }
-    fetchMe()
-      .then((username) => setAuth({ status: "in", username }))
-      .catch(() => {
-        clearToken();
-        setAuth({ status: "out" });
-      });
+    // the token lives in localStorage (client-only), so this can only run after mount
+    open(null);
   }, []);
 
-  function logout() {
-    clearToken();
+  function expired() {
     try {
       sessionStorage.removeItem(SESSION_KEY);
     } catch {
       /* ignore */
     }
-    setAuth({ status: "out" });
+    setState({ status: "loading" });
+    open("Your previous session ended and its files were removed. Upload a document to start again.");
   }
 
-  if (auth.status === "loading") return <div className="flex flex-1" />;
-  if (auth.status === "out") return <AuthScreen onAuthed={(username) => setAuth({ status: "in", username })} />;
-  return <ChatApp key={auth.username} username={auth.username} onLogout={logout} />;
+  if (state.status === "loading") return <div className="flex flex-1" />;
+  if (state.status === "offline")
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-sm text-zinc-500">PageHound can&apos;t reach its server right now.</p>
+        <button
+          onClick={() => {
+            setState({ status: "loading" });
+            open(null);
+          }}
+          className="gradient-ring rounded-xl px-5 py-2.5 text-sm font-medium text-white"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  return <ChatApp key={state.key} initialSpace={state.space} initialNotice={state.notice} onExpired={expired} />;
 }

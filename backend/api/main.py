@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import os
+import shutil
 import time
 import uuid
 from collections import defaultdict, deque
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -18,18 +20,18 @@ import config
 from utils.logger import get_logger
 from utils.uploads import safe_filename, save_upload_bytes
 
-from api.auth import AuthError, User, decode_token, issue_token, users
+from api import demo
+from api.auth import AuthError, User, decode_token, issue_token, new_space
 from api.schemas import (
     AskRequest,
     AskResponse,
-    AuthRequest,
-    AuthResponse,
     DeleteResponse,
     FileInfo,
     FilesResponse,
+    GuestResponse,
     HealthResponse,
-    MeResponse,
     SessionCreateResponse,
+    SpaceResponse,
     UploadResponse,
 )
 from api.sessions import sessions
@@ -38,11 +40,25 @@ from api.systems import systems
 logger = get_logger("api")
 
 
+async def _cleanup_forever():
+    while True:
+        try:
+            await run_in_threadpool(demo.delete_expired_spaces)
+        except Exception:
+            logger.exception("Cleaning up expired guest spaces failed")
+        await asyncio.sleep(600)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if not os.getenv("NVIDIA_API_KEY"):
         raise EnvironmentError("NVIDIA_API_KEY must be set in your .env file")
+    cleanup = asyncio.create_task(_cleanup_forever()) if config.DEMO_MODE else None
     yield
+    if cleanup:
+        cleanup.cancel()
+        with suppress(asyncio.CancelledError):
+            await cleanup
     systems.clear()
 
 
@@ -57,17 +73,17 @@ app.add_middleware(
 
 _bearer = HTTPBearer(auto_error=False)
 
-AUTH_ATTEMPTS_PER_MINUTE = 10
-_auth_attempts: defaultdict[str, deque] = defaultdict(deque)
+NEW_SPACES_PER_MINUTE = 30
+_new_space_attempts: defaultdict[str, deque] = defaultdict(deque)
 
 
-def rate_limit_auth(request: Request) -> None:
+def rate_limit_new_spaces(request: Request) -> None:
     # shortcut: in-process and per client IP; move to Redis or the proxy when running more than one replica
     now = time.monotonic()
-    attempts = _auth_attempts[request.client.host if request.client else "unknown"]
+    attempts = _new_space_attempts[request.client.host if request.client else "unknown"]
     while attempts and now - attempts[0] > 60:
         attempts.popleft()
-    if len(attempts) >= AUTH_ATTEMPTS_PER_MINUTE:
+    if len(attempts) >= NEW_SPACES_PER_MINUTE:
         raise HTTPException(status_code=429, detail="Too many attempts. Try again in a minute.",
                             headers={"Retry-After": "60"})
     attempts.append(now)
@@ -102,6 +118,15 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer)) 
         return decode_token(creds.credentials)
     except AuthError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+
+def asking_user(user: User = Depends(current_user)) -> User:
+    """A visitor who is about to spend a model call."""
+    try:
+        demo.spend_question(user)
+    except demo.LimitReached as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    return user
 
 
 def _serialize_docs(docs: list) -> list[dict]:
@@ -145,30 +170,40 @@ def health():
     return HealthResponse(status="ok", initialized=True)
 
 
-@app.post("/auth/register", response_model=AuthResponse, dependencies=[Depends(rate_limit_auth)])
-def register(body: AuthRequest):
-    if os.getenv("ALLOW_SIGNUP", "true").strip().lower() == "false":
-        raise HTTPException(status_code=403, detail="Sign-up is disabled on this server")
-    try:
-        user = users.register(body.username, body.password)
-    except AuthError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return AuthResponse(token=issue_token(user), username=user.username)
+@app.post("/auth/guest", response_model=GuestResponse, dependencies=[Depends(rate_limit_new_spaces)])
+def guest():
+    """A new, empty, private space. The web app calls this once per browser; there is nothing to sign up for."""
+    return GuestResponse(token=issue_token(new_space()))
 
 
-@app.post("/auth/login", response_model=AuthResponse, dependencies=[Depends(rate_limit_auth)])
-def login(body: AuthRequest):
-    try:
-        user = users.login(body.username, body.password)
-    except AuthError as exc:
-        raise HTTPException(status_code=401, detail=str(exc)) from exc
-    return AuthResponse(token=issue_token(user), username=user.username)
+# ── needs a space token ───────────────────────────────────────────────────
+@app.get("/space", response_model=SpaceResponse)
+def space(user: User = Depends(current_user)):
+    if not config.DEMO_MODE:
+        return SpaceResponse(demo=False)
+    return SpaceResponse(
+        demo=True,
+        max_files=config.DEMO_MAX_FILES,
+        questions_left=demo.questions_left(user),
+        ttl_hours=config.DEMO_TTL_HOURS,
+    )
 
 
-# ── authenticated ─────────────────────────────────────────────────────────
-@app.get("/auth/me", response_model=MeResponse)
-def me(user: User = Depends(current_user)):
-    return MeResponse(username=user.username)
+@app.post("/sample", response_model=UploadResponse)
+def add_sample(user: User = Depends(current_user)):
+    """Put the sample document into this visitor's space. Only happens when they ask for it."""
+    sample = config.DATA_DIR / "sample.md"
+    if not sample.is_file():
+        raise HTTPException(status_code=404, detail="This server has no sample document")
+    system = systems.get(user)
+    with systems.lock_for(user):
+        try:
+            demo.check_file_count(user, {sample.name})
+        except demo.LimitReached as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        shutil.copy(sample, _data_dir(system) / sample.name)
+        system.initialize()
+    return UploadResponse(saved=[sample.name], skipped=[], files_indexed=len(system.retrieval.list_known_files()))
 
 
 @app.post("/sessions", response_model=SessionCreateResponse)
@@ -200,6 +235,7 @@ async def upload(files: list[UploadFile] = File(...), user: User = Depends(curre
 
     def work():
         with systems.lock_for(user):
+            demo.check_file_count(user, {safe_filename(name) for name, _ in contents})
             for name, content in contents:
                 if save_upload_bytes(name, content, _data_dir(system)):
                     saved.append(safe_filename(name))
@@ -210,6 +246,8 @@ async def upload(files: list[UploadFile] = File(...), user: User = Depends(curre
 
     try:
         await run_in_threadpool(work)
+    except demo.LimitReached as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception("Reindex after upload failed")
         raise HTTPException(status_code=500, detail="Files were saved but indexing failed. Please try again.") from exc
@@ -236,7 +274,7 @@ def delete_file(name: str, user: User = Depends(current_user)):
 
 
 @app.post("/ask", response_model=AskResponse)
-def ask(request: AskRequest, user: User = Depends(current_user)):
+def ask(request: AskRequest, user: User = Depends(asking_user)):
     system = systems.get(user)
     memory = sessions.get(request.session_id, user.id)
     try:
@@ -257,7 +295,7 @@ def _sse(event: str, data: dict) -> str:
 
 
 @app.post("/ask/stream")
-def ask_stream(request: AskRequest, user: User = Depends(current_user)):
+def ask_stream(request: AskRequest, user: User = Depends(asking_user)):
     """Server-sent events: `meta`, many `token`, then `done` (full AskResponse).
     Routes that can't stream (planner, table, image, cache hits) send only `done`."""
     system = systems.get(user)
@@ -315,7 +353,7 @@ async def ask_image(
     session_id: str = Form(...),
     question: str = Form(""),
     file: UploadFile = File(...),
-    user: User = Depends(current_user),
+    user: User = Depends(asking_user),
 ):
     system = await run_in_threadpool(systems.get, user)
     memory = sessions.get(session_id, user.id)
@@ -338,7 +376,7 @@ async def ask_image(
 async def ask_vision_analysis(
     session_id: str = Form(...),
     file: UploadFile = File(...),
-    user: User = Depends(current_user),
+    user: User = Depends(asking_user),
 ):
     system = await run_in_threadpool(systems.get, user)
     memory = sessions.get(session_id, user.id)

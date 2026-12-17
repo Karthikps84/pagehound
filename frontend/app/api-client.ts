@@ -40,7 +40,14 @@ export interface UploadResponse {
   files_indexed: number;
 }
 
-export class AuthExpiredError extends Error {}
+export interface SpaceInfo {
+  demo: boolean;
+  max_files: number | null;
+  questions_left: number | null;
+  ttl_hours: number | null;
+}
+
+export class SpaceExpiredError extends Error {}
 
 export function getToken(): string | null {
   try {
@@ -54,7 +61,7 @@ function setToken(token: string) {
   try {
     localStorage.setItem(TOKEN_KEY, token);
   } catch {
-    /* storage unavailable: user will have to sign in again next visit */
+    /* storage unavailable: the visitor gets a new empty space next visit */
   }
 }
 
@@ -89,29 +96,32 @@ async function authFetch(url: string, init: RequestInit = {}): Promise<Response>
   const res = await fetch(url, { ...init, headers });
   if (res.status === 401) {
     clearToken();
-    throw new AuthExpiredError("Your session expired. Please sign in again.");
+    throw new SpaceExpiredError("Your session expired.");
   }
   return res;
 }
 
-// ── accounts ────────────────────────────────────────────────────────────────
-async function authRequest(path: string, username: string, password: string): Promise<string> {
-  const res = await fetch(`${API_URL}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password }),
-  });
-  const data = await handle<{ token: string; username: string }>(res);
-  setToken(data.token);
-  return data.username;
+// ── private space ───────────────────────────────────────────────────────────
+// There are no accounts. Each browser asks the API for its own space once and keeps the token.
+let creating: Promise<void> | null = null;
+
+function createSpace(): Promise<void> {
+  creating ??= fetch(`${API_URL}/auth/guest`, { method: "POST" })
+    .then((res) => handle<{ token: string }>(res))
+    .then((data) => setToken(data.token))
+    .finally(() => {
+      creating = null;
+    });
+  return creating;
 }
 
-export const login = (username: string, password: string) => authRequest("/auth/login", username, password);
-export const register = (username: string, password: string) => authRequest("/auth/register", username, password);
+export async function getSpace(): Promise<SpaceInfo> {
+  if (!getToken()) await createSpace();
+  return handle<SpaceInfo>(await authFetch(`${API_URL}/space`));
+}
 
-export async function fetchMe(): Promise<string> {
-  const res = await authFetch(`${API_URL}/auth/me`);
-  return (await handle<{ username: string }>(res)).username;
+export async function addSampleFile(): Promise<void> {
+  await handle<UploadResponse>(await authFetch(`${API_URL}/sample`, { method: "POST" }));
 }
 
 // ── chat ────────────────────────────────────────────────────────────────────

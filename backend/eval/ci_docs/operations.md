@@ -5,8 +5,8 @@ change only new or changed files are embedded, while the chunks of removed files
 Deleting a document in the UI removes its chunks from the index and the file from disk.
 
 The API streams answers to the browser with server-sent events (SSE): a meta event, many token
-events, and a final done event. Accounts use scrypt password hashing and signed tokens, and every
-user has a separate document folder and a separate index, so one user never sees another's files.
+events, and a final done event. There are no accounts: each browser gets a private space identified
+by a signed token, with its own document folder and index, so one visitor never sees another's files.
 
 Every pull request runs continuous integration: ruff linting, pytest tests, and a frontend lint
 and build. Versions are produced by release-please from Conventional Commit messages, which opens

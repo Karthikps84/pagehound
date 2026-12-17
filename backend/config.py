@@ -4,11 +4,18 @@ from pathlib import Path
 DATA_DIR = Path("data")
 STORAGE_DIR = Path("storage")
 
-# Per-user libraries live under USERS_ROOT/<user_id>/{data,storage}; the user
-# database and signing secret live there too. Never commit this folder.
+# Each visitor's library lives under USERS_ROOT/<space_id>/{data,storage}; the space
+# token signing secret lives there too. Never commit this folder.
 USERS_ROOT = Path(os.getenv("USERS_ROOT", "users"))
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "50"))
 MAX_ACTIVE_USER_SYSTEMS = int(os.getenv("MAX_ACTIVE_USER_SYSTEMS", "6"))
+
+# Turn on for a public demo: caps what each visitor can do and deletes their files after DEMO_TTL_HOURS.
+DEMO_MODE = os.getenv("DEMO_MODE", "false").strip().lower() == "true"
+DEMO_TTL_HOURS = int(os.getenv("DEMO_TTL_HOURS", "24"))
+DEMO_MAX_FILES = int(os.getenv("DEMO_MAX_FILES", "5"))
+DEMO_MAX_QUESTIONS = int(os.getenv("DEMO_MAX_QUESTIONS", "30"))
+DEMO_MAX_QUESTIONS_TOTAL = int(os.getenv("DEMO_MAX_QUESTIONS_TOTAL", "500"))
 
 # pyrefly: ignore[missing-import]
 from dotenv import load_dotenv
