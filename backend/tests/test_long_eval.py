@@ -26,7 +26,7 @@ def test_a_groups_position_comes_from_where_its_anchor_sits_in_the_document(docs
 
 
 def test_an_anchor_that_is_not_in_the_document_is_an_error_not_a_silent_pass(docs):
-    with pytest.raises(ValueError, match="anchor not found"):
+    with pytest.raises(ValueError, match="exactly 1"):
         long_eval.load_items([item({"any": ["x"], "anchor": "NOT THERE"})], docs)
 
 

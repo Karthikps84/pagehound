@@ -346,3 +346,20 @@ print(note)  # should flag the 2 vs 3 mismatch
 ```
 
 If it prints a mismatch note, the cross-check is working. The point is that two independent methods (a generative description vs. a real detector's measurement) checking each other, and disagreeing when they should.
+
+---
+
+## Long documents: do summaries and comparisons reach the end?
+
+`eval/ci_eval.py` uses short documents, so it cannot tell whether a change helps on a 200-page file. `eval/long_eval.py` can.
+
+```bash
+make eval-long                                   # downloads the documents, runs, compares to the saved baseline
+python eval/long_eval.py --old-reading           # the old "first 6 chunks only" rule, for comparison
+python eval/long_eval.py --kind summary          # only summaries
+```
+
+- **Documents:** RFC 9110 (HTTP Semantics, about 500 KB) and RFC 9113 (HTTP/2, about 190 KB), listed with their sha256 in `eval/long_docs/manifest.json`. `eval/fetch_long_docs.py` downloads them into `eval/long_docs/files/`, which is git-ignored, and refuses a file whose hash differs.
+- **Questions:** `eval/long_eval_set.json`, 20 of them: facts, summaries and comparisons. Each needed fact has an `anchor`, a sentence that must appear exactly once in its document. The harness works out how far into the document the anchor sits and reports pass rates for the first, middle and last third. Edit the set freely; a question about text that is not in the document fails loudly.
+- **Reading the report:** a summary that only reads the start of a file passes "first third" and fails "last third". The pass rate by position, not the overall score, is the number to watch. `--baseline results.json` lists every question that flipped.
+- **Limits:** the documents are well known, so a model can answer some facts from memory; the summary and comparison checks look for each document's own section topics, which are less likely to be guessed. The questions go through `ask()`, not the streaming endpoint, but both build their context with the same code.

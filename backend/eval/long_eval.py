@@ -48,9 +48,10 @@ def load_items(items: list[dict], docs_dir: Path) -> list[dict]:
                 if not path.exists():
                     raise FileNotFoundError(f"{path} not found: run eval/fetch_long_docs.py")
                 texts[name] = path.read_text(errors="replace")
+            found = texts[name].count(group["anchor"])
+            if found != 1:  # one place only, so the position is real (a heading also sits in the table of contents)
+                raise ValueError(f"anchor found {found} times in {name}, need exactly 1: {group['anchor']!r}")
             at = texts[name].find(group["anchor"])
-            if at < 0:
-                raise ValueError(f"anchor not found in {name}: {group['anchor']!r}")
             group["position"] = round(at / len(texts[name]), 3)
     return items
 
