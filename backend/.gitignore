@@ -37,3 +37,7 @@ CLAUDE.md
 
 # per-user libraries, accounts database and token secret
 users/
+
+# long reference documents for eval/long_eval.py: fetched by eval/fetch_long_docs.py, never committed
+eval/long_docs/files/
+eval/long_eval_results*.json
