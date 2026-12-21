@@ -86,8 +86,15 @@ NVIDIA_REQUEST_RETRIES = 2
 NVIDIA_RETRY_BACKOFF_SECONDS = 2.0
 
 MAX_HISTORY_TURNS = 6
-SUMMARY_MAX_CHUNKS_PER_FILE = 6
-COMPARE_MAX_CHUNKS_PER_FILE = 4
+TABLE_MAX_CHUNKS_PER_FILE = 6  # table extraction still reads only this many chunks per file
+
+# Summaries and comparisons read the whole file (agents/longdoc.py). A file that fits its share of the budget is
+# read as is; a longer one is read window by window and condensed to notes first. Characters, about 4 per token.
+SUMMARY_CONTEXT_CHARS = 40000
+COMPARE_CONTEXT_CHARS = 40000
+LONGDOC_WINDOW_CHARS = 30000   # how much of a long file one note-taking call reads
+LONGDOC_MAX_WINDOWS = 40       # about 600 pages; a longer file is read up to here and the answer says so
+LONGDOC_WORKERS = 4            # note-taking calls in flight at once
 ENABLE_QUERY_REWRITE = True
 QUERY_REWRITE_MAX_QUESTION_CHARS = 120
 QUERY_REWRITE_TRIGGER_TERMS = (

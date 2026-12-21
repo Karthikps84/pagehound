@@ -24,7 +24,7 @@ class TableAgent(BaseAgent):
 
     def extract(self, question: str, target_files: list) -> dict:
         if target_files:
-            max_per_file = config.SUMMARY_MAX_CHUNKS_PER_FILE
+            max_per_file = config.TABLE_MAX_CHUNKS_PER_FILE
             parts = []
             for f in target_files:
                 chunks = self.retrieval_agent.fetch_file_chunks(f, max_per_file)

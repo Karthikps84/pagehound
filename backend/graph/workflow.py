@@ -413,13 +413,7 @@ class MultiAgentSystem:
 
         if route == "summarize":
             files = self.retrieval.resolve_target_files(question, target_files or [], min_files=1)
-            max_per_file = config.SUMMARY_MAX_CHUNKS_PER_FILE
-            parts = [
-                f"=== {f} ===\n" + "\n\n".join(c.page_content for c in chunks)
-                for f in files
-                if (chunks := self.retrieval.fetch_file_chunks(f, max_per_file))
-            ]
-            context = "\n\n".join(parts) if parts else "(no content found for the requested file(s))"
+            context = self.summarizer.build_context(question, files)
             mode = self.summarizer._infer_mode(question)
             return {
                 "streamable": True,
@@ -432,13 +426,7 @@ class MultiAgentSystem:
 
         if route == "compare":
             files = self.retrieval.resolve_target_files(question, target_files or [], min_files=2)
-            max_per_file = config.COMPARE_MAX_CHUNKS_PER_FILE
-            parts = [
-                f"=== {f} ===\n" + "\n\n".join(c.page_content for c in chunks)
-                for f in files
-                if (chunks := self.retrieval.fetch_file_chunks(f, max_per_file))
-            ]
-            context = "\n\n".join(parts) if parts else "(not enough distinct files found to compare)"
+            context = self.comparison.build_context(question, files)
             return {
                 "streamable": True,
                 "route": "compare",

@@ -3,6 +3,7 @@ import time
 from langchain_core.output_parsers import StrOutputParser
 
 from agents.base import BaseAgent
+from agents.longdoc import WholeFileReader
 from agents.retrieval import RetrievalAgent
 from orchestration.model_router import RoutedChain, TaskModelRouter
 from prompts.prompt_library import SUMMARY_PROMPT
@@ -21,6 +22,15 @@ class SummarizerAgent(BaseAgent):
         chain_primary = SUMMARY_PROMPT | primary_llm | StrOutputParser()
         self.chain = RoutedChain(model_router, "summarize", {"fast": chain_fast, "primary": chain_primary})
         self.retrieval_agent = retrieval_agent
+        self.reader = WholeFileReader(fast_llm, primary_llm, model_router, "summarize")
+
+    def build_context(self, question: str, target_files: list) -> str:
+        """The text to summarize: every file in full, or condensed in order if it is too long for one prompt."""
+        context, _ = self.reader.context_for(
+            target_files, self.retrieval_agent.fetch_file_chunks, question, config.SUMMARY_CONTEXT_CHARS,
+            "(no content found for the requested file(s))",
+        )
+        return context
 
     @staticmethod
     def _infer_mode(question: str) -> str:
@@ -34,16 +44,7 @@ class SummarizerAgent(BaseAgent):
     def summarize(self, question: str, target_files: list, mode: str = None, context_override: str = None) -> dict:
         mode = mode or self._infer_mode(question)
 
-        if context_override:
-            context = context_override
-        else:
-            max_per_file = config.SUMMARY_MAX_CHUNKS_PER_FILE
-            parts = []
-            for f in target_files:
-                chunks = self.retrieval_agent.fetch_file_chunks(f, max_per_file)
-                if chunks:
-                    parts.append(f"=== {f} ===\n" + "\n\n".join(c.page_content for c in chunks))
-            context = "\n\n".join(parts) if parts else "(no content found for the requested file(s))"
+        context = context_override or self.build_context(question, target_files)
 
         start = time.time()
         answer = self.chain.invoke({"context": context, "question": question, "mode": mode})
@@ -53,11 +54,5 @@ class SummarizerAgent(BaseAgent):
 
     def stream(self, question: str, target_files: list, mode: str = None):
         mode = mode or self._infer_mode(question)
-        max_per_file = config.SUMMARY_MAX_CHUNKS_PER_FILE
-        parts = []
-        for f in target_files:
-            chunks = self.retrieval_agent.fetch_file_chunks(f, max_per_file)
-            if chunks:
-                parts.append(f"=== {f} ===\n" + "\n\n".join(c.page_content for c in chunks))
-        context = "\n\n".join(parts) if parts else "(no content found for the requested file(s))"
+        context = self.build_context(question, target_files)
         yield from self.chain.stream({"context": context, "question": question, "mode": mode})
