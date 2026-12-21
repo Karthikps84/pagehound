@@ -21,28 +21,30 @@ DEMO_MAX_QUESTIONS_TOTAL = int(os.getenv("DEMO_MAX_QUESTIONS_TOTAL", "500"))
 from dotenv import load_dotenv
 load_dotenv()
 
-# Model IDs below were all present in NVIDIA's /v1/models catalog on 2026-12-21.
-# NVIDIA retires NIM models on a rolling schedule with no deprecation window on the free
-# tier (the earlier defaults, meta/llama-3.1-*, nvidia/nemotron-nano-12b-v2-vl and
-# nvidia/nv-embedqa-e5-v5, all returned HTTP 410 Gone in Aug 2026), so re-check
+# The chat and vision model IDs below answered a live call on 2026-12-22. NVIDIA retires or
+# degrades NIM models with no warning on the free tier (the earlier defaults,
+# meta/llama-3.1-*, nvidia/nemotron-nano-12b-v2-vl and nvidia/nv-embedqa-e5-v5, returned
+# HTTP 410 Gone in Aug 2026; on 2026-12-21 the Nemotron embedding models, bolt-e4b and
+# minimax-m3.1-flash stopped answering), so re-check
 # https://integrate.api.nvidia.com/v1/models if calls start failing.
 #
-# Several models in the catalog are "reasoning" models: they spend tokens on a hidden
-# reasoning_content field and can return an EMPTY answer under a small max_tokens budget
-# (see LLM_MAX_TOKENS). Prefer a non-reasoning model for the fast tier.
+# Most chat models in the catalog are "reasoning" models: they spend tokens on a hidden
+# reasoning field and return a SHORT OR EMPTY answer (qwen4, inkling-2, nemotron-3.5
+# lightning and nemotron-3 nano all did on a 3,500-character question, a routing prompt
+# and a note-taking prompt). poolside/laguna-xs-2.1 is the one that answered all three
+# in full (2-13s), so it is used for both text tiers.
 NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
 
 # Every model (LLM, vision, embedding) is served by NVIDIA NIM with
 # NVIDIA_API_KEY; no other provider key is used.
 #
 # FAST_LLM_MODEL serves nearly every route, including checking answers; LLM_MODEL is the
-# "primary" tier, used only for "code" tasks (see MODEL_ROUTING below). Call times were
-# measured on NVIDIA's free tier in Oct 2026 and vary a lot with load: minimax-m3.1-flash
-# took 33-42s per call, which is why it is not the default for everything.
-FAST_LLM_MODEL = "nvidia/nemotron-3.5-bolt-e4b"
-LLM_MODEL = "minimaxai/minimax-m3.1-flash"
+# "primary" tier, used only for "code" tasks (see MODEL_ROUTING below). They can be
+# different models; today the same one is the only reliable choice.
+FAST_LLM_MODEL = "poolside/laguna-xs-2.1"
+LLM_MODEL = "poolside/laguna-xs-2.1"
 # Chosen after z-ai/glm-5.3-flash timed out (>100s) on every call; this one answered an
-# image question in 1.4s in Oct 2026.
+# image question in 1.4s in Oct 2026 and a one-word call in 1.0s on 2026-12-22.
 VISION_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 # Changing this model needs a full re-index (storage/ and users/*/storage/), even at the
 # same dimension: vectors from different models are not comparable.
