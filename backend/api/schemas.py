@@ -38,6 +38,8 @@ class AskResponse(BaseModel):
     execution_plan: dict = Field(default_factory=dict)
     citations: list[str] = Field(default_factory=list)
     confidence: Optional[float] = None
+    low_confidence: bool = False  # the answer scored poorly against its sources: tell the reader to check them
+    revised: bool = False  # the answer was rewritten after it streamed, because the first version scored poorly
     execution_time: float = 0.0
     cache_hits: dict = Field(default_factory=dict)
     token_usage: dict = Field(default_factory=dict)

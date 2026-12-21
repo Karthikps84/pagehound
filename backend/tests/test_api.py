@@ -458,3 +458,24 @@ def test_nothing_is_deleted_on_your_own_machine(client):
     old = _space_created(hours_ago=24 * 400)
     assert demo.delete_expired_spaces() == 0
     assert (old.data_dir / "cv.txt").exists()
+
+
+# ── low-confidence answers are flagged ────────────────────────────────────
+def _with_confidence(monkeypatch, value):
+    original = FakeSystem._result
+
+    def result(self, question):
+        r = original(self, question)
+        r["confidence"] = value
+        return r
+
+    monkeypatch.setattr(FakeSystem, "_result", result)
+
+
+@pytest.mark.parametrize("confidence,flagged", [(0.2, True), (0.9, False), (None, False)])
+def test_answers_that_score_poorly_are_flagged_however_they_were_asked(client, monkeypatch, confidence, flagged):
+    _with_confidence(monkeypatch, confidence)
+    me = _visitor(client)
+    assert _ask(client, me).json()["low_confidence"] is flagged
+    streamed = _parse_sse(client.post("/ask/stream", json={"session_id": "s", "question": "hi"}, headers=me).text)
+    assert streamed[-1][1]["low_confidence"] is flagged

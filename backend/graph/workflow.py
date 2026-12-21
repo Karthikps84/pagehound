@@ -501,16 +501,30 @@ class MultiAgentSystem:
         memory: MemoryAgent = None,
     ) -> dict:
         mem = memory or self.memory
-        verification = None
+        verification, revised = None, False
         if config.VERIFY_ANSWERS:
+            # The same check the non-streamed path makes: score the answer, rewrite it against its sources if the
+            # score is low, then score again. The text the user already read is replaced when the stream ends.
             verification = self.verifier.verify(answer, context, sources)
+            confidence = verification.get("confidence")
             if (
-                verification.get("confidence") is not None
-                and verification["confidence"] < config.FINAL_VERIFICATION_FORCE_LLM_THRESHOLD
+                config.ENABLE_REFLECTION
+                and route in config.REFLECTION_ROUTES
+                and context.strip()
+                and len(answer) >= config.REFLECTION_MIN_ANSWER_CHARS
+                and confidence is not None
+                and confidence < config.REFLECTION_TRIGGER_CONFIDENCE
             ):
+                reflected = self.reflector.reflect(question, answer, context)
+                if reflected["changed"]:
+                    answer, revised = reflected["answer"], True
+                    verification = self.verifier.verify(answer, context, sources)
+                    confidence = verification.get("confidence")
+            if confidence is not None and confidence < config.FINAL_VERIFICATION_FORCE_LLM_THRESHOLD:
                 verification = self.verifier.verify(answer, context, sources, force_llm_check=True)
         result = {
             "answer": answer,
+            "revised": revised,
             "sources": sources,
             "route": route,
             "context": context,

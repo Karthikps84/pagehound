@@ -155,6 +155,8 @@ def _normalize_result(result: dict) -> dict:
 
 def _finish(result: dict, docs=None) -> dict:
     result = _normalize_result(result)
+    confidence = result.get("confidence")
+    result["low_confidence"] = confidence is not None and confidence < config.FINAL_VERIFICATION_CONFIDENCE_THRESHOLD
     result["docs"] = _serialize_docs(docs if docs is not None else (result.get("docs") or []))
     result["dataframe"] = _serialize_dataframe(result.get("dataframe"))
     return result
