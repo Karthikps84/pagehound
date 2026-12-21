@@ -21,46 +21,28 @@ DEMO_MAX_QUESTIONS_TOTAL = int(os.getenv("DEMO_MAX_QUESTIONS_TOTAL", "500"))
 from dotenv import load_dotenv
 load_dotenv()
 
-# Model defaults below were verified live against NVIDIA's /v1/models
-# catalog and real chat/embeddings calls on 2026-10-20, after the
-# previous defaults (meta/llama-3.1-70b-instruct, meta/llama-3.1-8b-instruct,
-# nvidia/nemotron-nano-12b-v2-vl, nvidia/nv-embedqa-e5-v5) all returned
-# HTTP 410 Gone (NIM catalog end-of-life, Aug 2026). Re-verify against
-# https://integrate.api.nvidia.com/v1/models if these start failing too --
-# NVIDIA retires NIM models on a rolling schedule with no deprecation
-# window guarantee for the free tier.
+# Model IDs below were all present in NVIDIA's /v1/models catalog on 2026-12-21.
+# NVIDIA retires NIM models on a rolling schedule with no deprecation window on the free
+# tier (the earlier defaults, meta/llama-3.1-*, nvidia/nemotron-nano-12b-v2-vl and
+# nvidia/nv-embedqa-e5-v5, all returned HTTP 410 Gone in Aug 2026), so re-check
+# https://integrate.api.nvidia.com/v1/models if calls start failing.
 #
-# nvidia/nemotron-3.5-lightning-30b-a3b was tried first but is a reasoning
-# model: it spends its whole token budget on hidden reasoning_content and
-# can return an EMPTY content field under a short max_tokens budget
-# (finish_reason="length" with content=""). openai/gpt-oss-20b has the same
-# hidden-reasoning behavior but stayed stable (content populated) across
-# repeated short-prompt calls through the real ChatNVIDIA client, matching
-# how router/qa/etc. actually call it -- used as LLM_MODEL/FAST_LLM_MODEL
-# for that reason.
-#
-# meta/llama-3.2-11b-vision-instruct is the ONLY multimodal model entitled
-# on this account (confirmed via /v1/models + probing every other vision
-# candidate -> all 404 not-entitled). It is also confirmed UNSTABLE here:
-# repeated identical calls alternate between 200 and 451/timeout with no
-# pattern. Still set as VISION_MODEL because there is no alternative, but
-# image/vision_analysis features will intermittently fail until NVIDIA's
-# entitlement/catalog changes.
+# Several models in the catalog are "reasoning" models: they spend tokens on a hidden
+# reasoning_content field and can return an EMPTY answer under a small max_tokens budget
+# (see LLM_MAX_TOKENS). Prefer a non-reasoning model for the fast tier.
 NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
 
 # Every model (LLM, vision, embedding) is served by NVIDIA NIM with
 # NVIDIA_API_KEY; no other provider key is used.
 #
-# LLM_MODEL is the "primary" tier (routed to "code" tasks per MODEL_ROUTING
-# below); FAST_LLM_MODEL serves most other routes. Measured live on NVIDIA:
-# minimaxai/minimax-m3.1-flash gives good answers but takes 33-42s per call;
-# meta/muse-glimmer-30b gave a 90-char answer in 52s (too weak);
-# openai/gpt-oss-20b took 83s; nvidia/nemotron-3.5-lightning-30b-a3b runs
-# 7-17s per call and is used for the fast tier.
+# FAST_LLM_MODEL serves nearly every route, including checking answers; LLM_MODEL is the
+# "primary" tier, used only for "code" tasks (see MODEL_ROUTING below). Call times were
+# measured on NVIDIA's free tier in Oct 2026 and vary a lot with load: minimax-m3.1-flash
+# took 33-42s per call, which is why it is not the default for everything.
 FAST_LLM_MODEL = "nvidia/nemotron-3.5-bolt-e4b"
 LLM_MODEL = "minimaxai/minimax-m3.1-flash"
-# z-ai/glm-5.3-flash timed out (>100s) on every call; this model answered in
-# 1.4s in a live image test (llama-3.2-90b-vision: 1.7s, 11b: 9.4s).
+# Chosen after z-ai/glm-5.3-flash timed out (>100s) on every call; this one answered an
+# image question in 1.4s in Oct 2026.
 VISION_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 # Changing this model needs a full re-index (storage/ and users/*/storage/), even at the
 # same dimension: vectors from different models are not comparable.
