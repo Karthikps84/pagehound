@@ -1,0 +1,469 @@
+[
+ {
+  "id": "http-default-port",
+  "kind": "fact",
+  "files": [
+   "rfc9110.txt"
+  ],
+  "expect_source": "rfc9110.txt",
+  "question": "What is the default TCP port for an http URI when no port is given?",
+  "must_contain": [
+   {
+    "any": [
+     "80"
+    ],
+    "anchor": "TCP port 80 (the reserved port"
+   }
+  ]
+ },
+ {
+  "id": "uri-min-length",
+  "kind": "fact",
+  "files": [
+   "rfc9110.txt"
+  ],
+  "expect_source": "rfc9110.txt",
+  "question": "What minimum URI length does HTTP recommend that all senders and recipients support?",
+  "must_contain": [
+   {
+    "any": [
+     "8000"
+    ],
+    "anchor": "8000 octets"
+   }
+  ]
+ },
+ {
+  "id": "idempotent-methods",
+  "kind": "fact",
+  "files": [
+   "rfc9110.txt"
+  ],
+  "expect_source": "rfc9110.txt",
+  "question": "Which request methods does the specification define as idempotent?",
+  "must_contain": [
+   {
+    "any": [
+     "put"
+    ],
+    "anchor": "PUT, DELETE, and safe request methods"
+   },
+   {
+    "any": [
+     "delete"
+    ],
+    "anchor": "PUT, DELETE, and safe request methods"
+   }
+  ]
+ },
+ {
+  "id": "connect-default-port",
+  "kind": "fact",
+  "files": [
+   "rfc9110.txt"
+  ],
+  "expect_source": "rfc9110.txt",
+  "question": "Does the CONNECT method have a default port?",
+  "must_contain": [
+   {
+    "any": [
+     "no default port",
+     "no default",
+     "must send the port",
+     "does not have a default",
+     "doesn't have a default"
+    ],
+    "anchor": "There is no default port"
+   }
+  ]
+ },
+ {
+  "id": "status-308",
+  "kind": "fact",
+  "files": [
+   "rfc9110.txt"
+  ],
+  "expect_source": "rfc9110.txt",
+  "question": "Which status code says the target resource has a new permanent URI and the client must not change the request method on redirect?",
+  "must_contain": [
+   {
+    "any": [
+     "308"
+    ],
+    "anchor": "change the request method"
+   }
+  ]
+ },
+ {
+  "id": "status-418",
+  "kind": "fact",
+  "files": [
+   "rfc9110.txt"
+  ],
+  "expect_source": "rfc9110.txt",
+  "question": "What happens to status code 418 in the HTTP specification, and why?",
+  "must_contain": [
+   {
+    "any": [
+     "reserved",
+     "unused"
+    ],
+    "anchor": "deployed as a joke often enough"
+   }
+  ]
+ },
+ {
+  "id": "status-421",
+  "kind": "fact",
+  "files": [
+   "rfc9110.txt"
+  ],
+  "expect_source": "rfc9110.txt",
+  "question": "What does the 421 status code mean?",
+  "must_contain": [
+   {
+    "any": [
+     "misdirected"
+    ],
+    "anchor": "unable or unwilling to produce an"
+   }
+  ]
+ },
+ {
+  "id": "protocol-element-length",
+  "kind": "fact",
+  "files": [
+   "rfc9110.txt"
+  ],
+  "expect_source": "rfc9110.txt",
+  "question": "What can happen if a recipient fails to limit how it processes protocol elements such as field names, numeric values and chunk lengths?",
+  "must_contain": [
+   {
+    "any": [
+     "arbitrary code execution",
+     "buffer",
+     "overflow"
+    ],
+    "anchor": "arbitrary code execution due to buffer or arithmetic overflows"
+   }
+  ]
+ },
+ {
+  "id": "product-disclosure",
+  "kind": "fact",
+  "files": [
+   "rfc9110.txt"
+  ],
+  "expect_source": "rfc9110.txt",
+  "question": "Which header fields can reveal information about the sender's software, making attacks easier?",
+  "must_contain": [
+   {
+    "any": [
+     "user-agent"
+    ],
+    "anchor": "reveal information about the"
+   },
+   {
+    "any": [
+     "server"
+    ],
+    "anchor": "reveal information about the"
+   }
+  ]
+ },
+ {
+  "id": "h2-preface",
+  "kind": "fact",
+  "files": [
+   "rfc9113.txt"
+  ],
+  "expect_source": "rfc9113.txt",
+  "question": "What string does the client connection preface start with in HTTP/2?",
+  "must_contain": [
+   {
+    "any": [
+     "pri * http/2.0",
+     "pri *"
+    ],
+    "anchor": "That is, the connection preface starts with the string"
+   }
+  ]
+ },
+ {
+  "id": "h2-frame-size",
+  "kind": "fact",
+  "files": [
+   "rfc9113.txt"
+  ],
+  "expect_source": "rfc9113.txt",
+  "question": "What is the smallest maximum frame size a receiver can advertise in HTTP/2?",
+  "must_contain": [
+   {
+    "any": [
+     "16,384",
+     "16384",
+     "2^14"
+    ],
+    "anchor": "can have any value between 2^14 (16,384)"
+   }
+  ]
+ },
+ {
+  "id": "h2-initial-window",
+  "kind": "fact",
+  "files": [
+   "rfc9113.txt"
+  ],
+  "expect_source": "rfc9113.txt",
+  "question": "What is the initial flow-control window size for new HTTP/2 streams?",
+  "must_contain": [
+   {
+    "any": [
+     "65,535",
+     "65535"
+    ],
+    "anchor": "initial flow-control window size of 65,535 octets"
+   }
+  ]
+ },
+ {
+  "id": "h2-min-tls",
+  "kind": "fact",
+  "files": [
+   "rfc9113.txt"
+  ],
+  "expect_source": "rfc9113.txt",
+  "question": "Which TLS version must HTTP/2 over TLS use at a minimum?",
+  "must_contain": [
+   {
+    "any": [
+     "1.2"
+    ],
+    "anchor": "MUST use TLS version 1.2"
+   }
+  ]
+ },
+ {
+  "id": "h2-renegotiation",
+  "kind": "fact",
+  "files": [
+   "rfc9113.txt"
+  ],
+  "expect_source": "rfc9113.txt",
+  "question": "Which error type can a server use to ask the client to use a protocol that supports renegotiation?",
+  "must_contain": [
+   {
+    "any": [
+     "http_1_1_required"
+    ],
+    "anchor": "error (Section 5.4) of type HTTP_1_1_REQUIRED to"
+   }
+  ]
+ },
+ {
+  "id": "h2-compression-risk",
+  "kind": "fact",
+  "files": [
+   "rfc9113.txt"
+  ],
+  "expect_source": "rfc9113.txt",
+  "question": "Why can compressing data in HTTP/2 be dangerous, and what must implementations not do?",
+  "must_contain": [
+   {
+    "any": [
+     "breach",
+     "same context",
+     "attacker"
+    ],
+    "anchor": "There are demonstrable attacks on compression"
+   }
+  ]
+ },
+ {
+  "id": "summary-rfc9110",
+  "kind": "summary",
+  "files": [
+   "rfc9110.txt"
+  ],
+  "question": "Summarize rfc9110.txt, covering each of its main parts from start to finish.",
+  "must_contain": [
+   {
+    "any": [
+     "message abstraction",
+     "abstract data type",
+     "abstract"
+    ],
+    "anchor": "This section defines an abstract data type for HTTP"
+   },
+   {
+    "any": [
+     "content negotiation",
+     "negotiat"
+    ],
+    "anchor": "When responses convey content, whether indicating a success or an"
+   },
+   {
+    "any": [
+     "conditional request",
+     "precondition"
+    ],
+    "anchor": "A conditional request is an HTTP request with one or more request"
+   },
+   {
+    "any": [
+     "range request",
+     "partial",
+     "range"
+    ],
+    "anchor": "Clients often encounter interrupted data transfers"
+   },
+   {
+    "any": [
+     "security"
+    ],
+    "anchor": "HTTP relies on the notion of an"
+   },
+   {
+    "any": [
+     "iana"
+    ],
+    "anchor": "IANA has updated the \"Uniform Resource Identifier (URI) Schemes\""
+   }
+  ]
+ },
+ {
+  "id": "summary-rfc9113",
+  "kind": "summary",
+  "files": [
+   "rfc9113.txt"
+  ],
+  "question": "Summarize rfc9113.txt from start to finish.",
+  "must_contain": [
+   {
+    "any": [
+     "connection preface",
+     "preface"
+    ],
+    "anchor": "That is, the connection preface starts with the string"
+   },
+   {
+    "any": [
+     "goaway"
+    ],
+    "anchor": "The GOAWAY frame (type=0x07) is used to initiate shutdown"
+   },
+   {
+    "any": [
+     "server push",
+     "push"
+    ],
+    "anchor": "HTTP/2 allows a server to preemptively send"
+   },
+   {
+    "any": [
+     "connect"
+    ],
+    "anchor": "pseudo-header fields MUST be omitted"
+   },
+   {
+    "any": [
+     "padding"
+    ],
+    "anchor": "Padding within HTTP/2 is not intended as a replacement for general"
+   },
+   {
+    "any": [
+     "tls"
+    ],
+    "anchor": "MUST use TLS version 1.2"
+   }
+  ]
+ },
+ {
+  "id": "compare-setup",
+  "kind": "compare",
+  "files": [
+   "rfc9110.txt",
+   "rfc9113.txt"
+  ],
+  "question": "Compare how rfc9110.txt and rfc9113.txt describe starting a connection and the default port.",
+  "must_contain": [
+   {
+    "any": [
+     "80"
+    ],
+    "anchor": "TCP port 80 (the reserved port",
+    "file": "rfc9110.txt"
+   },
+   {
+    "any": [
+     "preface",
+     "pri *"
+    ],
+    "anchor": "That is, the connection preface starts with the string",
+    "file": "rfc9113.txt"
+   }
+  ]
+ },
+ {
+  "id": "compare-connect",
+  "kind": "compare",
+  "files": [
+   "rfc9110.txt",
+   "rfc9113.txt"
+  ],
+  "question": "Compare what rfc9110.txt and rfc9113.txt say about the CONNECT method.",
+  "must_contain": [
+   {
+    "any": [
+     "no default port",
+     "default port",
+     "port number"
+    ],
+    "anchor": "There is no default port",
+    "file": "rfc9110.txt"
+   },
+   {
+    "any": [
+     "single stream",
+     "single http/2 stream",
+     "one stream",
+     "omitted",
+     "over a stream"
+    ],
+    "anchor": "In HTTP/2, the CONNECT method establishes a tunnel over a single",
+    "file": "rfc9113.txt"
+   }
+  ]
+ },
+ {
+  "id": "compare-compression",
+  "kind": "compare",
+  "files": [
+   "rfc9110.txt",
+   "rfc9113.txt"
+  ],
+  "question": "Compare what rfc9110.txt and rfc9113.txt say about the security risks of compression.",
+  "must_contain": [
+   {
+    "any": [
+     "shared-dictionary",
+     "breach",
+     "dictionar"
+    ],
+    "anchor": "Some attacks on encrypted protocols use the differences in size",
+    "file": "rfc9110.txt"
+   },
+   {
+    "any": [
+     "same context",
+     "separate compression",
+     "attacker",
+     "padding"
+    ],
+    "anchor": "Compression can allow an attacker to recover secret data when it is",
+    "file": "rfc9113.txt"
+   }
+  ]
+ }
+]

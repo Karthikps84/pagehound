@@ -1,0 +1,8 @@
+[
+  {"file": "rfc9110.txt", "title": "RFC 9110: HTTP Semantics (IETF, June 2022)",
+   "url": "https://www.rfc-editor.org/rfc/rfc9110.txt", "sha256": "21c1cdce6ab0e5509b04d84a28000836c7a087cf786efe6f04877ebfff47232a",
+   "licence": "IETF Trust Legal Provisions: may be copied and quoted in full with attribution"},
+  {"file": "rfc9113.txt", "title": "RFC 9113: HTTP/2 (IETF, June 2022)",
+   "url": "https://www.rfc-editor.org/rfc/rfc9113.txt", "sha256": "a00ef91b64e111a282e77ec66980f5242e77c0bb5e33e0927e3b6757080506de",
+   "licence": "IETF Trust Legal Provisions: may be copied and quoted in full with attribution"}
+]

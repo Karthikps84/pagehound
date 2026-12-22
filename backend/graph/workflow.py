@@ -18,7 +18,7 @@ from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
-from langchain_nvidia_ai_endpoints import ChatNVIDIA, NVIDIAEmbeddings
+from langchain_nvidia_ai_endpoints import ChatNVIDIA
 from langgraph.graph import END, StateGraph
 
 # langchain_nvidia_ai_endpoints keeps a hardcoded list of "known" NVIDIA
@@ -53,6 +53,7 @@ from orchestration.observability import ObservabilityTracker
 from utils.langsmith_setup import setup_langsmith
 from utils.logger import get_logger
 from utils.web_search import format_results_as_context, web_search
+from vectorstore.embeddings import make_embeddings
 from vectorstore.chroma_store import VectorStoreManager
 
 load_dotenv()
@@ -81,6 +82,7 @@ class MultiAgentSystem:
                 response_max_entries=config.RESPONSE_CACHE_MAX_ENTRIES,
                 retrieval_max_entries=config.RETRIEVAL_CACHE_MAX_ENTRIES,
                 embedding_max_entries=config.EMBEDDING_CACHE_MAX_ENTRIES,
+                semantic_similarity_threshold=config.SEMANTIC_CACHE_THRESHOLD,
             )
         )
 
@@ -107,13 +109,7 @@ class MultiAgentSystem:
             timeout=config.NVIDIA_VISION_TIMEOUT_SECONDS,
             max_completion_tokens=config.LLM_MAX_TOKENS,
         )
-        embeddings = NVIDIAEmbeddings(
-            model=config.EMBEDDING_MODEL,
-            api_key=API_KEY,
-            base_url=config.NVIDIA_BASE_URL,
-            truncate="END",
-            max_batch_size=config.EMBED_BATCH_SIZE,
-        )
+        embeddings = make_embeddings(API_KEY)
         self.embeddings = CachedEmbeddings(embeddings, self.cache_manager)
         # Bind the (already text-cached) embed_query so semantic similarity
         # lookups on the response and retrieval caches reuse the same
@@ -413,13 +409,7 @@ class MultiAgentSystem:
 
         if route == "summarize":
             files = self.retrieval.resolve_target_files(question, target_files or [], min_files=1)
-            max_per_file = config.SUMMARY_MAX_CHUNKS_PER_FILE
-            parts = [
-                f"=== {f} ===\n" + "\n\n".join(c.page_content for c in chunks)
-                for f in files
-                if (chunks := self.retrieval.fetch_file_chunks(f, max_per_file))
-            ]
-            context = "\n\n".join(parts) if parts else "(no content found for the requested file(s))"
+            context = self.summarizer.build_context(question, files)
             mode = self.summarizer._infer_mode(question)
             return {
                 "streamable": True,
@@ -432,13 +422,7 @@ class MultiAgentSystem:
 
         if route == "compare":
             files = self.retrieval.resolve_target_files(question, target_files or [], min_files=2)
-            max_per_file = config.COMPARE_MAX_CHUNKS_PER_FILE
-            parts = [
-                f"=== {f} ===\n" + "\n\n".join(c.page_content for c in chunks)
-                for f in files
-                if (chunks := self.retrieval.fetch_file_chunks(f, max_per_file))
-            ]
-            context = "\n\n".join(parts) if parts else "(not enough distinct files found to compare)"
+            context = self.comparison.build_context(question, files)
             return {
                 "streamable": True,
                 "route": "compare",
@@ -513,16 +497,30 @@ class MultiAgentSystem:
         memory: MemoryAgent = None,
     ) -> dict:
         mem = memory or self.memory
-        verification = None
+        verification, revised = None, False
         if config.VERIFY_ANSWERS:
+            # The same check the non-streamed path makes: score the answer, rewrite it against its sources if the
+            # score is low, then score again. The text the user already read is replaced when the stream ends.
             verification = self.verifier.verify(answer, context, sources)
+            confidence = verification.get("confidence")
             if (
-                verification.get("confidence") is not None
-                and verification["confidence"] < config.FINAL_VERIFICATION_FORCE_LLM_THRESHOLD
+                config.ENABLE_REFLECTION
+                and route in config.REFLECTION_ROUTES
+                and context.strip()
+                and len(answer) >= config.REFLECTION_MIN_ANSWER_CHARS
+                and confidence is not None
+                and confidence < config.REFLECTION_TRIGGER_CONFIDENCE
             ):
+                reflected = self.reflector.reflect(question, answer, context)
+                if reflected["changed"]:
+                    answer, revised = reflected["answer"], True
+                    verification = self.verifier.verify(answer, context, sources)
+                    confidence = verification.get("confidence")
+            if confidence is not None and confidence < config.FINAL_VERIFICATION_FORCE_LLM_THRESHOLD:
                 verification = self.verifier.verify(answer, context, sources, force_llm_check=True)
         result = {
             "answer": answer,
+            "revised": revised,
             "sources": sources,
             "route": route,
             "context": context,

@@ -3,6 +3,7 @@ import time
 from langchain_core.output_parsers import StrOutputParser
 
 from agents.base import BaseAgent
+from agents.longdoc import WholeFileReader
 from agents.retrieval import RetrievalAgent
 from orchestration.model_router import RoutedChain, TaskModelRouter
 from prompts.prompt_library import COMPARE_PROMPT
@@ -18,15 +19,18 @@ class ComparisonAgent(BaseAgent):
         chain_primary = COMPARE_PROMPT | primary_llm | StrOutputParser()
         self.chain = RoutedChain(model_router, "compare", {"fast": chain_fast, "primary": chain_primary})
         self.retrieval_agent = retrieval_agent
+        self.reader = WholeFileReader(fast_llm, primary_llm, model_router, "compare")
+
+    def build_context(self, question: str, target_files: list) -> str:
+        """Every file in full, or condensed in order (with the comparison as the focus) if too long for one prompt."""
+        context, _ = self.reader.context_for(
+            target_files, self.retrieval_agent.fetch_file_chunks, question, config.COMPARE_CONTEXT_CHARS,
+            "(not enough distinct files found to compare)",
+        )
+        return context
 
     def compare(self, question: str, target_files: list) -> dict:
-        max_per_file = config.COMPARE_MAX_CHUNKS_PER_FILE
-        parts = []
-        for f in target_files:
-            chunks = self.retrieval_agent.fetch_file_chunks(f, max_per_file)
-            if chunks:
-                parts.append(f"=== {f} ===\n" + "\n\n".join(c.page_content for c in chunks))
-        context = "\n\n".join(parts) if parts else "(not enough distinct files found to compare)"
+        context = self.build_context(question, target_files)
 
         start = time.time()
         answer = self.chain.invoke({"context": context, "question": question})
@@ -35,11 +39,5 @@ class ComparisonAgent(BaseAgent):
         return {"answer": answer, "sources": target_files, "route": "compare", "context": context}
 
     def stream(self, question: str, target_files: list):
-        max_per_file = config.COMPARE_MAX_CHUNKS_PER_FILE
-        parts = []
-        for f in target_files:
-            chunks = self.retrieval_agent.fetch_file_chunks(f, max_per_file)
-            if chunks:
-                parts.append(f"=== {f} ===\n" + "\n\n".join(c.page_content for c in chunks))
-        context = "\n\n".join(parts) if parts else "(not enough distinct files found to compare)"
+        context = self.build_context(question, target_files)
         yield from self.chain.stream({"context": context, "question": question})

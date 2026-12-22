@@ -1,4 +1,4 @@
-.PHONY: setup api web test lint check eval docker
+.PHONY: setup api web test lint check eval eval-long docker
 
 setup: ## install backend and frontend dependencies
 	cd backend && uv sync --group dev
@@ -22,6 +22,8 @@ check: lint test ## everything CI runs
 
 eval: ## answer-quality check against the real models (needs NVIDIA_API_KEY)
 	cd backend && uv run python eval/ci_eval.py --min-score 0.8
+eval-long: ## summaries, comparisons and facts across long real documents (downloads them first)
+	cd backend && uv run python eval/fetch_long_docs.py && uv run python eval/long_eval.py --baseline eval/long_eval_baseline.json
 
 docker: ## run the whole app in containers
 	docker compose up --build

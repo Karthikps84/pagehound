@@ -21,50 +21,39 @@ DEMO_MAX_QUESTIONS_TOTAL = int(os.getenv("DEMO_MAX_QUESTIONS_TOTAL", "500"))
 from dotenv import load_dotenv
 load_dotenv()
 
-# Model defaults below were verified live against NVIDIA's /v1/models
-# catalog and real chat/embeddings calls on 2026-10-20, after the
-# previous defaults (meta/llama-3.1-70b-instruct, meta/llama-3.1-8b-instruct,
-# nvidia/nemotron-nano-12b-v2-vl, nvidia/nv-embedqa-e5-v5) all returned
-# HTTP 410 Gone (NIM catalog end-of-life, Aug 2026). Re-verify against
-# https://integrate.api.nvidia.com/v1/models if these start failing too --
-# NVIDIA retires NIM models on a rolling schedule with no deprecation
-# window guarantee for the free tier.
+# The chat and vision model IDs below answered a live call on 2026-12-22. NVIDIA retires or
+# degrades NIM models with no warning on the free tier (the earlier defaults,
+# meta/llama-3.1-*, nvidia/nemotron-nano-12b-v2-vl and nvidia/nv-embedqa-e5-v5, returned
+# HTTP 410 Gone in Aug 2026; on 2026-12-21 the Nemotron embedding models, bolt-e4b and
+# minimax-m3.1-flash stopped answering), so re-check
+# https://integrate.api.nvidia.com/v1/models if calls start failing.
 #
-# nvidia/nemotron-3.5-lightning-30b-a3b was tried first but is a reasoning
-# model: it spends its whole token budget on hidden reasoning_content and
-# can return an EMPTY content field under a short max_tokens budget
-# (finish_reason="length" with content=""). openai/gpt-oss-20b has the same
-# hidden-reasoning behavior but stayed stable (content populated) across
-# repeated short-prompt calls through the real ChatNVIDIA client, matching
-# how router/qa/etc. actually call it -- used as LLM_MODEL/FAST_LLM_MODEL
-# for that reason.
-#
-# meta/llama-3.2-11b-vision-instruct is the ONLY multimodal model entitled
-# on this account (confirmed via /v1/models + probing every other vision
-# candidate -> all 404 not-entitled). It is also confirmed UNSTABLE here:
-# repeated identical calls alternate between 200 and 451/timeout with no
-# pattern. Still set as VISION_MODEL because there is no alternative, but
-# image/vision_analysis features will intermittently fail until NVIDIA's
-# entitlement/catalog changes.
+# Most chat models in the catalog are "reasoning" models: they spend tokens on a hidden
+# reasoning field and return a SHORT OR EMPTY answer (qwen4, inkling-2, nemotron-3.5
+# lightning and nemotron-3 nano all did on a 3,500-character question, a routing prompt
+# and a note-taking prompt). poolside/laguna-xs-2.1 is the one that answered all three
+# in full (2-13s), so it is used for both text tiers.
 NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
 
 # Every model (LLM, vision, embedding) is served by NVIDIA NIM with
-# NVIDIA_API_KEY; no other provider key is used.
+# NVIDIA_API_KEY, except embeddings when Cloudflare is configured (see EMBEDDING_MODEL).
 #
-# LLM_MODEL is the "primary" tier (routed to "code" tasks per MODEL_ROUTING
-# below); FAST_LLM_MODEL serves most other routes. Measured live on NVIDIA:
-# minimaxai/minimax-m3.1-flash gives good answers but takes 33-42s per call;
-# meta/muse-glimmer-30b gave a 90-char answer in 52s (too weak);
-# openai/gpt-oss-20b took 83s; nvidia/nemotron-3.5-lightning-30b-a3b runs
-# 7-17s per call and is used for the fast tier.
-FAST_LLM_MODEL = "nvidia/nemotron-3.5-bolt-e4b"
-LLM_MODEL = "minimaxai/minimax-m3.1-flash"
-# z-ai/glm-5.3-flash timed out (>100s) on every call; this model answered in
-# 1.4s in a live image test (llama-3.2-90b-vision: 1.7s, 11b: 9.4s).
+# FAST_LLM_MODEL serves nearly every route, including checking answers; LLM_MODEL is the
+# "primary" tier, used only for "code" tasks (see MODEL_ROUTING below). They can be
+# different models; today the same one is the only reliable choice.
+FAST_LLM_MODEL = "poolside/laguna-xs-2.1"
+LLM_MODEL = "poolside/laguna-xs-2.1"
+# Chosen after z-ai/glm-5.3-flash timed out (>100s) on every call; this one answered an
+# image question in 1.4s in Oct 2026 and a one-word call in 1.0s on 2026-12-22.
 VISION_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 # Changing this model needs a full re-index (storage/ and users/*/storage/), even at the
 # same dimension: vectors from different models are not comparable.
-EMBEDDING_MODEL = "nvidia/nemotron-3.5-embed-1b"
+# Embeddings come from Cloudflare Workers AI (free daily allowance) when both values below are set,
+# otherwise from NVIDIA. Switching provider re-indexes every library on its next load.
+CF_ACCOUNT_ID = os.getenv("CF_ACCOUNT_ID", "")
+CF_API_TOKEN = os.getenv("CF_API_TOKEN", "")
+USE_CLOUDFLARE_EMBEDDINGS = bool(CF_ACCOUNT_ID and CF_API_TOKEN)
+EMBEDDING_MODEL = "@cf/baai/bge-m3" if USE_CLOUDFLARE_EMBEDDINGS else "nvidia/nemotron-3.5-embed-1b"
 
 # Several NVIDIA NIM models are "reasoning" models that spend tokens on a
 # hidden reasoning_content field before (or instead of) the visible answer.
@@ -85,7 +74,13 @@ FINAL_TOP_K = 6
 # Measured on the CI reference corpus: questions answered by the docs score
 # 0.185-0.529, unrelated questions 0.023-0.055. 0.30 sat inside the in-doc
 # range and wrongly sent answerable questions to web search.
-SIMILARITY_THRESHOLD = 0.12
+# Best-chunk similarity below this means "not in your documents". The scale depends on the embedding model.
+# With bge-m3, real questions scored 0.40-0.74 and unrelated ones 0.31-0.49: they overlap, so the cut-off
+# is kept low and an off-topic question that passes it is left to the model to decline.
+SIMILARITY_THRESHOLD = 0.35 if USE_CLOUDFLARE_EMBEDDINGS else 0.12
+# A question this similar to an earlier one gets the cached answer. bge-m3 scores "default port for http?"
+# against "...for https?" at 0.933, so it needs a stricter cut-off.
+SEMANTIC_CACHE_THRESHOLD = 0.97 if USE_CLOUDFLARE_EMBEDDINGS else 0.93
 USE_MMR = True
 ENABLE_HYBRID_SEARCH = True
 ENABLE_RERANK = True
@@ -104,8 +99,15 @@ NVIDIA_REQUEST_RETRIES = 2
 NVIDIA_RETRY_BACKOFF_SECONDS = 2.0
 
 MAX_HISTORY_TURNS = 6
-SUMMARY_MAX_CHUNKS_PER_FILE = 6
-COMPARE_MAX_CHUNKS_PER_FILE = 4
+TABLE_MAX_CHUNKS_PER_FILE = 6  # table extraction still reads only this many chunks per file
+
+# Summaries and comparisons read the whole file (agents/longdoc.py). A file that fits its share of the budget is
+# read as is; a longer one is read window by window and condensed to notes first. Characters, about 4 per token.
+SUMMARY_CONTEXT_CHARS = 40000
+COMPARE_CONTEXT_CHARS = 40000
+LONGDOC_WINDOW_CHARS = 30000   # how much of a long file one note-taking call reads
+LONGDOC_MAX_WINDOWS = 40       # about 600 pages; a longer file is read up to here and the answer says so
+LONGDOC_WORKERS = 4            # note-taking calls in flight at once
 ENABLE_QUERY_REWRITE = True
 QUERY_REWRITE_MAX_QUESTION_CHARS = 120
 QUERY_REWRITE_TRIGGER_TERMS = (

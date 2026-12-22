@@ -28,6 +28,8 @@ interface Message {
   text: string;
   sources?: string[];
   confidence?: number | null;
+  lowConfidence?: boolean;
+  revised?: boolean;
   route?: string;
   latency?: number;
   docs?: RetrievedDoc[];
@@ -403,6 +405,8 @@ function ChatApp({
       text: r.answer,
       sources: r.sources,
       confidence: r.confidence,
+      lowConfidence: r.low_confidence,
+      revised: r.revised,
       route: r.route,
       latency: r.execution_time,
       docs: r.docs,
@@ -491,7 +495,7 @@ function ChatApp({
       : ["Summarize this document", "What are the key points?"];
   const needsFile = filesLoaded && files.length === 0;
   const privacyNote = space.demo
-    ? `Files are processed by NVIDIA and deleted after ${space.ttl_hours} hours. Don't upload anything private.`
+    ? `Files are processed by third-party AI services (NVIDIA, Cloudflare) and deleted after ${space.ttl_hours} hours. Don't upload anything private.`
     : null;
 
   return (
@@ -701,10 +705,20 @@ function ChatApp({
                       className="mt-3 max-h-96 w-auto rounded-lg border border-[var(--surface-border)]"
                     />
                   )}
+                  {m.role === "assistant" && m.lowConfidence && !m.streaming && (
+                    <p
+                      role="note"
+                      className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200"
+                    >
+                      ⚠ I&apos;m not sure about this answer. It doesn&apos;t match the sources closely, so check them
+                      {m.docs && m.docs.length > 0 ? " (Show sources, below)" : ""} before relying on it.
+                    </p>
+                  )}
                   {m.role === "assistant" &&
                     (m.sources?.length || m.confidence != null || m.latency != null) && (
                       <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-[var(--surface-border)] pt-2">
                         {m.confidence != null && <Badge>confidence {m.confidence.toFixed(2)}</Badge>}
+                        {m.revised && <Badge>revised after a check</Badge>}
                         {m.route && <Badge>{m.route}</Badge>}
                         {m.latency != null && <Badge>{m.latency.toFixed(1)}s</Badge>}
                         {m.docs && m.docs.length > 0 && <SourcesDisclosure docs={m.docs} />}

@@ -28,14 +28,27 @@ SUMMARY_PROMPT = ChatPromptTemplate.from_template(
     "- bullet: concise bullet points, one per key idea\n\n"
     "If multiple files are included, summarize each under its own heading, "
     "then add a short combined takeaway.\n\n"
+    "A long file is given as notes on each part, in order. Cover the whole file from "
+    "beginning to end, not just the start. If the content says part of a file could not "
+    "be read, tell the user so.\n\n"
     "User's request: {question}\n\nDocument content:\n{context}\n\nSummary:"
+)
+
+NOTES_PROMPT = ChatPromptTemplate.from_template(
+    "You are reading one part ({label}) of a longer document, so that it can be summarized "
+    "or compared later without rereading it. Write notes that keep every important point, "
+    "name, number, date and decision in this part, especially anything relevant to: {focus}\n"
+    "Use at most {limit} characters. Add nothing that is not in the text.\n\n"
+    "Text:\n{text}\n\nNotes:"
 )
 
 COMPARE_PROMPT = ChatPromptTemplate.from_template(
     "Compare the documents below based on the user's request. Return a "
     "markdown comparison table where rows are the aspects being compared and "
     "columns are the documents, followed by a short prose summary of the key "
-    "differences.\n\nUser's request: {question}\n\nDocuments:\n{context}\n\n"
+    "differences. A long document is given as notes on each part, in order: use all of "
+    "it. If the content says part of a document could not be read, tell the user so."
+    "\n\nUser's request: {question}\n\nDocuments:\n{context}\n\n"
     "Comparison:"
 )
 

@@ -21,6 +21,8 @@ export interface AskResponse {
   execution_plan: Record<string, unknown>;
   citations: string[];
   confidence: number | null;
+  low_confidence?: boolean;
+  revised?: boolean;
   execution_time: number;
   cache_hits: Record<string, boolean>;
   token_usage: Record<string, number>;
