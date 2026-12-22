@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.0.1](https://github.com/Karthikps84/pagehound/compare/v3.0.0...v3.0.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* calculate spreadsheet totals and extremes over every row ([21a31bd](https://github.com/Karthikps84/pagehound/commit/21a31bd5d4757198787554af8f040af4334bf548))
+* correct spreadsheet totals, forget deleted content, report unreadable files ([741ca0b](https://github.com/Karthikps84/pagehound/commit/741ca0bcf4e6af1ba56e965484c12cfe91359cbe))
+* report unreadable uploads, forget deleted content, reject bad questions ([7708af8](https://github.com/Karthikps84/pagehound/commit/7708af8e7673e470ccdafb81ab1c596b457b3db6))
+
 ## [3.0.0](https://github.com/Karthikps84/pagehound/compare/v2.1.1...v3.0.0) (2026-12-22)
 
 
