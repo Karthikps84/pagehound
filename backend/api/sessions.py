@@ -25,6 +25,12 @@ class SessionStore:
             self._sessions.popitem(last=False)
         return memory
 
+    def forget(self, owner: str) -> None:
+        """Drop a visitor's chat history, so a deleted or replaced document is not quoted from it."""
+        for (session_owner, _), memory in list(self._sessions.items()):
+            if session_owner == owner:
+                memory.clear()
+
     def clear(self, session_id: str, owner: str) -> bool:
         key = (owner, session_id)
         if key in self._sessions:

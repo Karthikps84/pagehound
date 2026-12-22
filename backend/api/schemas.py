@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 # pyrefly: ignore[missing-import]
 from pydantic import BaseModel, Field
@@ -21,9 +21,9 @@ class SessionCreateResponse(BaseModel):
 
 class AskRequest(BaseModel):
     session_id: str
-    question: str = Field(max_length=8000)
+    question: str = Field(max_length=8000, pattern=r"\S")  # at least one visible character
     target_files: Optional[list[str]] = None
-    forced_route: Optional[str] = None
+    forced_route: Optional[Literal["qa", "summarize", "compare", "table", "code", "image", "vision_analysis"]] = None
 
 
 class AskResponse(BaseModel):
@@ -70,6 +70,7 @@ class FilesResponse(BaseModel):
 class UploadResponse(BaseModel):
     saved: list[str]
     skipped: list[str]
+    failed: list[str] = Field(default_factory=list)  # supported type, but nothing could be read or indexed
     files_indexed: int
 
 

@@ -39,6 +39,7 @@ export interface FileInfo {
 export interface UploadResponse {
   saved: string[];
   skipped: string[];
+  failed: string[];
   files_indexed: number;
 }
 

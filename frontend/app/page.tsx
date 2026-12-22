@@ -471,7 +471,8 @@ function ChatApp({
       setTimeout(() => setFresh(new Set()), 8000);
       const parts: string[] = [];
       if (result.saved.length) parts.push(`indexed: ${result.saved.join(", ")}`);
-      if (result.skipped.length) parts.push(`skipped (unsupported): ${result.skipped.join(", ")}`);
+      if (result.skipped.length) parts.push(`skipped (unsupported or too large): ${result.skipped.join(", ")}`);
+      if (result.failed.length) parts.push(`could not read: ${result.failed.join(", ")}`);
       setNotice(parts.join(" — ") || "No files uploaded.");
     } catch (err) {
       reportError(err, "Upload failed.");
