@@ -1,5 +1,35 @@
 # Changelog
 
+## [3.0.0](https://github.com/Karthikps84/pagehound/compare/v2.1.1...v3.0.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* /auth/register, /auth/login, /auth/me and ALLOW_SIGNUP are removed. Get a token from POST /auth/guest. Documents uploaded under old accounts stay on disk in USERS_ROOT but are no longer shown in the app.
+
+### Features
+
+* eval harness for long real documents ([c9fee73](https://github.com/Karthikps84/pagehound/commit/c9fee7302ae5b61abcbdf3dd4742291daacda816))
+* optional Cloudflare Workers AI embeddings (bge-m3) ([631c0b0](https://github.com/Karthikps84/pagehound/commit/631c0b04e3f86600f56ab26ba9721d6f0adcb0ef))
+* question set for the long-document eval and pinned document hashes ([c4b1f13](https://github.com/Karthikps84/pagehound/commit/c4b1f1359406f7875b4e980e87d284b6a237bac4))
+* replace accounts with a private space per visitor ([7950eb1](https://github.com/Karthikps84/pagehound/commit/7950eb13de6fc9e5179bb413c187b0195237c75e))
+* revise or flag low-scoring streamed answers ([70b590c](https://github.com/Karthikps84/pagehound/commit/70b590ca7a310f505a6182fe07b98e988fa65a3c))
+* turn off the web search fallback in demo mode ([e277b35](https://github.com/Karthikps84/pagehound/commit/e277b350cea46871449bd4663dd7a3532b9f37ba))
+* whole-file summaries, checked answers, long-document eval, Cloudflare embeddings ([a12f44e](https://github.com/Karthikps84/pagehound/commit/a12f44e9328c43933c48f5787fe44171e1bfdeac))
+
+
+### Bug Fixes
+
+* summaries and comparisons now read the whole file ([5953c46](https://github.com/Karthikps84/pagehound/commit/5953c46eb1cac01ad53c481d4afac155f4d6db11))
+* use poolside/laguna-xs-2.1 for the text models ([880dfb0](https://github.com/Karthikps84/pagehound/commit/880dfb0a1473d2d577b65fa0c2fa9a6de4fe6229))
+
+
+### Documentation
+
+* correct out-of-date model comments in config ([c671881](https://github.com/Karthikps84/pagehound/commit/c671881a60f9947eb3bd0910031816a06036229d))
+* update README, diagrams and guides for private spaces and demo … ([86f9f95](https://github.com/Karthikps84/pagehound/commit/86f9f958dc82d2a38f5206466370c309feb89902))
+* update README, diagrams and guides for private spaces and demo mode ([2ea598f](https://github.com/Karthikps84/pagehound/commit/2ea598f6d9048a235c8b407e30b286c1814047b4))
+
 ## [2.1.1](https://github.com/Karthikps84/pagehound/compare/v2.1.0...v2.1.1) (2026-12-16)
 
 
