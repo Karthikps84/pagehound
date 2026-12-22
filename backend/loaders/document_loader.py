@@ -303,6 +303,15 @@ SIMPLE_LOADER_MAP: dict[str, type] = {
 STRUCTURED_EXTENSIONS = {".xlsx", ".xls", ".csv"}
 
 
+def text_encoding(path: Path) -> str:
+    """UTF-8, or the Windows Western encoding that spreadsheets and Notepad still save."""
+    try:
+        path.read_bytes().decode("utf-8")
+        return "utf-8-sig"
+    except UnicodeDecodeError:
+        return "cp1252"
+
+
 def _load_single_file(file: Path) -> list[Document]:
     ext = file.suffix.lower()
     try:
@@ -313,7 +322,8 @@ def _load_single_file(file: Path) -> list[Document]:
             docs = _load_image(file)
         elif ext in SIMPLE_LOADER_MAP:
             logger.info(f"Loading {file.name} using {SIMPLE_LOADER_MAP[ext].__name__}")
-            docs = SIMPLE_LOADER_MAP[ext](str(file)).load()
+            options = {"encoding": text_encoding(file)} if ext in {".csv", ".txt", ".md"} else {}
+            docs = SIMPLE_LOADER_MAP[ext](str(file), **options).load()
         else:
             logger.warning(f"Skipping unsupported file type: {file.name}")
             return []

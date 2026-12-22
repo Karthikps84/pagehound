@@ -18,6 +18,8 @@ from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import ChatPromptTemplate
 from langchain_nvidia_ai_endpoints import ChatNVIDIA
 from langgraph.graph import END, StateGraph
 
@@ -32,6 +34,8 @@ warnings.filterwarnings(
 )
 
 import config
+from agents import tabular
+from loaders.document_loader import STRUCTURED_EXTENSIONS
 from agents.coding import CodingAgent
 from agents.comparison import ComparisonAgent
 from agents.image import ImageAgent
@@ -133,6 +137,7 @@ class MultiAgentSystem:
         self.qa = QAAgent(self.models.fast, self.models.primary, self.model_router, web_search, format_results_as_context)
         self.summarizer = SummarizerAgent(self.models.fast, self.models.primary, self.model_router, self.retrieval)
         self.comparison = ComparisonAgent(self.models.fast, self.models.primary, self.model_router, self.retrieval)
+        self.table_planner = ChatPromptTemplate.from_template(tabular.PROMPT) | self.models.fast | StrOutputParser()
         self.table = TableAgent(self.models.fast, self.models.primary, self.model_router, self.retrieval)
         self.coding = CodingAgent(self.models.primary)
         self.image = ImageAgent(self.models.vision, self.data_dir)
@@ -386,8 +391,39 @@ class MultiAgentSystem:
         graph.add_edge("finalize", END)
         return graph.compile()
 
+    def _table_result(self, question, target_files, forced_route, mem) -> dict | None:
+        """A total, average or maximum computed over whole spreadsheets; None for any other question."""
+        if forced_route not in (None, "table"):
+            return None
+        history = mem.get_history()
+        previous = history[-1][0] if history else ""  # "and for the south?"
+        if not (tabular.wants_calculation(question) or tabular.wants_calculation(previous)):
+            return None
+        files = target_files or self.retrieval.list_known_files()
+        if not any(Path(f).suffix.lower() in STRUCTURED_EXTENSIONS for f in files):
+            return None
+        # Not "image": its keywords include "figure", as in "the average sales figure".
+        route = self.router.classify_keywords(question)
+        if route in ("summarize", "compare", "code", "vision_analysis") or self.planner.is_compound(question):
+            return None
+        files = target_files or self.router.match_files_in_question(question) or files
+        start = time.time()
+        found = tabular.calculate(question, [self.data_dir / f for f in files], history, self.table_planner.invoke)
+        if found is None:
+            return None
+        mem.add_turn(question, found["answer"])
+        return {
+            **found, "route": "table", "context": "", "verification": None, "dataframe": None, "confidence": None,
+            "trace": [], "execution_plan": {"rationale": "whole-table calculation", "target_files": found["sources"],
+                                            "steps": []},
+            "cache_hits": {}, "token_usage": {}, "execution_time": round(time.time() - start, 3),
+        }
+
     def prepare_stream(self, question: str, target_files: list = None, forced_route: str = None, memory: MemoryAgent = None) -> dict:
         mem = memory or self.memory
+        computed = self._table_result(question, target_files, forced_route, mem)
+        if computed:
+            return {"streamable": False, "cached": True, "result": computed}  # sent as a single `done`
         cache_key = self._response_key(question, forced_route, target_files)
         if not mem.get_history():
             cached = self.cache_manager.get_response(cache_key) or mem.cache_get(cache_key)
@@ -636,6 +672,9 @@ class MultiAgentSystem:
 
     def ask(self, question: str, target_files: list = None, forced_route: str = None, memory: MemoryAgent = None) -> dict:
         mem = memory or self.memory
+        computed = self._table_result(question, target_files, forced_route, mem)
+        if computed:
+            return computed
         cache_key = self._response_key(question, forced_route, target_files)
         cacheable = not mem.get_history()
         if cacheable:
