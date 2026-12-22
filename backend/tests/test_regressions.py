@@ -33,6 +33,7 @@ def test_detection_questions_are_not_streamed_as_text_qa():
     system.memory = MemoryAgent()
     system.router = SimpleNamespace(classify=lambda q: {"route": "vision_analysis", "target_files": ["cat.png"]})
     system.planner = SimpleNamespace(is_compound=lambda q: False)
+    system.retrieval = SimpleNamespace(list_known_files=lambda: ["cat.png"])
     assert system.prepare_stream("how many objects?") == {"streamable": False, "route": "vision_analysis"}
 
 

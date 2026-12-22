@@ -23,7 +23,9 @@ class FakeSystem:
         data_dir.mkdir(parents=True, exist_ok=True)
         self.removed = []
         self.initialized = 0
-        self.vs_manager = type("VS", (), {"data_dir": data_dir})()
+        # a file whose content starts with b"broken" stands for one nothing can be read from
+        self.vs_manager = type("VS", (), {"data_dir": data_dir, "fetch_file_chunks": staticmethod(
+            lambda name, n: [] if (data_dir / name).read_bytes().startswith(b"broken") else ["chunk"])})()
         self.retrieval = type(
             "R", (), {"list_known_files": staticmethod(lambda: sorted(p.name for p in data_dir.glob("*") if p.is_file()))}
         )()
@@ -479,3 +481,44 @@ def test_answers_that_score_poorly_are_flagged_however_they_were_asked(client, m
     assert _ask(client, me).json()["low_confidence"] is flagged
     streamed = _parse_sse(client.post("/ask/stream", json={"session_id": "s", "question": "hi"}, headers=me).text)
     assert streamed[-1][1]["low_confidence"] is flagged
+
+
+# ── unreadable files, deleted content, bad requests ───────────────────────
+def test_unreadable_upload_is_reported_and_not_kept(client):
+    headers = _visitor(client)
+    body = client.post("/upload", files={"files": ("bad.pdf", b"broken", "application/pdf")}, headers=headers).json()
+    assert body["saved"] == [] and body["failed"] == ["bad.pdf"]
+    assert client.get("/files", headers=headers).json()["files"] == []
+
+
+def test_unreadable_replacement_keeps_the_old_file(client):
+    headers = _visitor(client)
+    client.post("/upload", files={"files": ("a.txt", b"good", "text/plain")}, headers=headers)
+    body = client.post("/upload", files={"files": ("a.txt", b"broken", "text/plain")}, headers=headers).json()
+    assert body["failed"] == ["a.txt"]
+    assert (next(iter(client.fakes.values())).data_dir / "a.txt").read_bytes() == b"good"
+
+
+@pytest.mark.parametrize("change", ["delete", "replace"])
+def test_chat_history_is_forgotten_when_a_document_goes(client, change):
+    mine, other = _visitor(client), _visitor(client)
+    client.post("/upload", files={"files": ("a.txt", b"price 37", "text/plain")}, headers=mine)
+    for headers in (mine, other):
+        client.post("/sessions", headers=headers)
+    memories = list(sessions._sessions.values())
+    for memory in memories:
+        memory.add_turn("price?", "37")
+    if change == "delete":
+        client.delete("/files/a.txt", headers=mine)
+    else:
+        client.post("/upload", files={"files": ("a.txt", b"price 40", "text/plain")}, headers=mine)
+    assert [bool(m.get_history()) for m in memories] == [False, True]
+
+
+@pytest.mark.parametrize("body", [{"question": ""}, {"question": "   "},
+                                  {"question": "hi", "forced_route": "web"},
+                                  {"question": "hi", "forced_route": "nonsense"}])
+@pytest.mark.parametrize("path", ["/ask", "/ask/stream"])
+def test_bad_questions_are_rejected_not_crashed(client, path, body):
+    headers = _visitor(client)
+    assert client.post(path, json={"session_id": "s", **body}, headers=headers).status_code == 422

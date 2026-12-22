@@ -18,7 +18,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 import config
 from utils.logger import get_logger
-from utils.uploads import safe_filename, save_upload_bytes
+from utils.uploads import resolve_data_file, safe_filename, save_upload_bytes
 
 from api import demo
 from api.auth import AuthError, User, decode_token, issue_token, new_space
@@ -232,19 +232,35 @@ def list_files(user: User = Depends(current_user)):
 @app.post("/upload", response_model=UploadResponse)
 async def upload(files: list[UploadFile] = File(...), user: User = Depends(current_user)):
     system = await run_in_threadpool(systems.get, user)
-    saved, skipped = [], []
+    saved, skipped, failed = [], [], []
     contents = [(f.filename or "upload", await f.read(_upload_limit() + 1)) for f in files]
 
     def work():
         with systems.lock_for(user):
             demo.check_file_count(user, {safe_filename(name) for name, _ in contents})
+            previous = {}  # what each saved name held before, or None for a new file
             for name, content in contents:
+                path = resolve_data_file(safe_filename(name), _data_dir(system))
+                before = path.read_bytes() if path else None
                 if save_upload_bytes(name, content, _data_dir(system)):
                     saved.append(safe_filename(name))
+                    previous.setdefault(saved[-1], before)
                 else:
                     skipped.append(name)
-            if saved:
-                system.initialize()
+            if not saved:
+                return
+            system.initialize()
+            if any(before is not None for before in previous.values()):
+                sessions.forget(user.id)
+            failed.extend(n for n in previous if not system.vs_manager.fetch_file_chunks(n, 1))
+            for name in failed:
+                saved[:] = [n for n in saved if n != name]
+                if previous[name] is None:
+                    (_data_dir(system) / name).unlink(missing_ok=True)
+                    system.remove_document(name)
+                else:  # keep the version that could be read
+                    (_data_dir(system) / name).write_bytes(previous[name])
+                    system.initialize()
 
     try:
         await run_in_threadpool(work)
@@ -254,7 +270,7 @@ async def upload(files: list[UploadFile] = File(...), user: User = Depends(curre
         logger.exception("Reindex after upload failed")
         raise HTTPException(status_code=500, detail="Files were saved but indexing failed. Please try again.") from exc
 
-    return UploadResponse(saved=saved, skipped=skipped, files_indexed=len(system.retrieval.list_known_files()))
+    return UploadResponse(saved=saved, skipped=skipped, failed=failed, files_indexed=len(system.retrieval.list_known_files()))
 
 
 @app.delete("/files/{name}", response_model=DeleteResponse)
@@ -268,6 +284,7 @@ def delete_file(name: str, user: User = Depends(current_user)):
     with systems.lock_for(user):
         path.unlink()
         system.remove_document(name)
+        sessions.forget(user.id)
     remaining = [
         n for n in system.retrieval.list_known_files()
         if (_data_dir(system) / n).suffix.lower() in config.SUPPORTED_EXTENSIONS
