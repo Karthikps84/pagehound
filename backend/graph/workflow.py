@@ -18,7 +18,7 @@ from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
-from langchain_nvidia_ai_endpoints import ChatNVIDIA, NVIDIAEmbeddings
+from langchain_nvidia_ai_endpoints import ChatNVIDIA
 from langgraph.graph import END, StateGraph
 
 # langchain_nvidia_ai_endpoints keeps a hardcoded list of "known" NVIDIA
@@ -53,6 +53,7 @@ from orchestration.observability import ObservabilityTracker
 from utils.langsmith_setup import setup_langsmith
 from utils.logger import get_logger
 from utils.web_search import format_results_as_context, web_search
+from vectorstore.embeddings import make_embeddings
 from vectorstore.chroma_store import VectorStoreManager
 
 load_dotenv()
@@ -81,6 +82,7 @@ class MultiAgentSystem:
                 response_max_entries=config.RESPONSE_CACHE_MAX_ENTRIES,
                 retrieval_max_entries=config.RETRIEVAL_CACHE_MAX_ENTRIES,
                 embedding_max_entries=config.EMBEDDING_CACHE_MAX_ENTRIES,
+                semantic_similarity_threshold=config.SEMANTIC_CACHE_THRESHOLD,
             )
         )
 
@@ -107,13 +109,7 @@ class MultiAgentSystem:
             timeout=config.NVIDIA_VISION_TIMEOUT_SECONDS,
             max_completion_tokens=config.LLM_MAX_TOKENS,
         )
-        embeddings = NVIDIAEmbeddings(
-            model=config.EMBEDDING_MODEL,
-            api_key=API_KEY,
-            base_url=config.NVIDIA_BASE_URL,
-            truncate="END",
-            max_batch_size=config.EMBED_BATCH_SIZE,
-        )
+        embeddings = make_embeddings(API_KEY)
         self.embeddings = CachedEmbeddings(embeddings, self.cache_manager)
         # Bind the (already text-cached) embed_query so semantic similarity
         # lookups on the response and retrieval caches reuse the same

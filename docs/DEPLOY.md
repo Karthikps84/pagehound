@@ -50,6 +50,8 @@ Public**.
    | Name | Type | Value |
    |---|---|---|
    | `NVIDIA_API_KEY` | Secret | your NVIDIA key |
+   | `CF_ACCOUNT_ID` | Secret | optional: Cloudflare account ID, for embeddings |
+   | `CF_API_TOKEN` | Secret | optional: Cloudflare Workers AI token |
    | `AUTH_SECRET` | Secret | a long random string (`python -c "import secrets; print(secrets.token_hex(32))"`) |
    | `DEMO_MODE` | Variable | `true`. Limits each visitor, deletes their files after 24 hours and turns off web search. **Don't skip this on a public link** |
    | `MAX_UPLOAD_MB` | Variable | `10` |

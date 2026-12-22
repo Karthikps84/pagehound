@@ -36,9 +36,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from dotenv import load_dotenv
-from langchain_nvidia_ai_endpoints import ChatNVIDIA, NVIDIAEmbeddings
+from langchain_nvidia_ai_endpoints import ChatNVIDIA
 
 import config
+from vectorstore.embeddings import make_embeddings
 from vectorstore.chroma_store import VectorStoreManager
 from orchestration.cache import CacheConfig, CacheManager, CachedEmbeddings
 from utils.logger import get_logger
@@ -102,13 +103,7 @@ def main():
         timeout=120,
         max_completion_tokens=config.LLM_MAX_TOKENS,
     )
-    embeddings_raw = NVIDIAEmbeddings(
-        model=config.EMBEDDING_MODEL,
-        api_key=api_key,
-        base_url=config.NVIDIA_BASE_URL,
-        truncate="END",
-        max_batch_size=config.EMBED_BATCH_SIZE,
-    )
+    embeddings_raw = make_embeddings(api_key)
     cache_manager = CacheManager(CacheConfig(60, 60, 3600, 64, 64, 512))
     embeddings = CachedEmbeddings(embeddings_raw, cache_manager)
 

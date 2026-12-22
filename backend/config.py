@@ -36,7 +36,7 @@ load_dotenv()
 NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
 
 # Every model (LLM, vision, embedding) is served by NVIDIA NIM with
-# NVIDIA_API_KEY; no other provider key is used.
+# NVIDIA_API_KEY, except embeddings when Cloudflare is configured (see EMBEDDING_MODEL).
 #
 # FAST_LLM_MODEL serves nearly every route, including checking answers; LLM_MODEL is the
 # "primary" tier, used only for "code" tasks (see MODEL_ROUTING below). They can be
@@ -48,7 +48,12 @@ LLM_MODEL = "poolside/laguna-xs-2.1"
 VISION_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 # Changing this model needs a full re-index (storage/ and users/*/storage/), even at the
 # same dimension: vectors from different models are not comparable.
-EMBEDDING_MODEL = "nvidia/nemotron-3.5-embed-1b"
+# Embeddings come from Cloudflare Workers AI (free daily allowance) when both values below are set,
+# otherwise from NVIDIA. Switching provider re-indexes every library on its next load.
+CF_ACCOUNT_ID = os.getenv("CF_ACCOUNT_ID", "")
+CF_API_TOKEN = os.getenv("CF_API_TOKEN", "")
+USE_CLOUDFLARE_EMBEDDINGS = bool(CF_ACCOUNT_ID and CF_API_TOKEN)
+EMBEDDING_MODEL = "@cf/baai/bge-m3" if USE_CLOUDFLARE_EMBEDDINGS else "nvidia/nemotron-3.5-embed-1b"
 
 # Several NVIDIA NIM models are "reasoning" models that spend tokens on a
 # hidden reasoning_content field before (or instead of) the visible answer.
@@ -69,7 +74,13 @@ FINAL_TOP_K = 6
 # Measured on the CI reference corpus: questions answered by the docs score
 # 0.185-0.529, unrelated questions 0.023-0.055. 0.30 sat inside the in-doc
 # range and wrongly sent answerable questions to web search.
-SIMILARITY_THRESHOLD = 0.12
+# Best-chunk similarity below this means "not in your documents". The scale depends on the embedding model.
+# With bge-m3, real questions scored 0.40-0.74 and unrelated ones 0.31-0.49: they overlap, so the cut-off
+# is kept low and an off-topic question that passes it is left to the model to decline.
+SIMILARITY_THRESHOLD = 0.35 if USE_CLOUDFLARE_EMBEDDINGS else 0.12
+# A question this similar to an earlier one gets the cached answer. bge-m3 scores "default port for http?"
+# against "...for https?" at 0.933, so it needs a stricter cut-off.
+SEMANTIC_CACHE_THRESHOLD = 0.97 if USE_CLOUDFLARE_EMBEDDINGS else 0.93
 USE_MMR = True
 ENABLE_HYBRID_SEARCH = True
 ENABLE_RERANK = True

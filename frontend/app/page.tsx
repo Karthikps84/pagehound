@@ -495,7 +495,7 @@ function ChatApp({
       : ["Summarize this document", "What are the key points?"];
   const needsFile = filesLoaded && files.length === 0;
   const privacyNote = space.demo
-    ? `Files are processed by NVIDIA and deleted after ${space.ttl_hours} hours. Don't upload anything private.`
+    ? `Files are processed by third-party AI services (NVIDIA, Cloudflare) and deleted after ${space.ttl_hours} hours. Don't upload anything private.`
     : null;
 
   return (

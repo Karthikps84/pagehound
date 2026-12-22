@@ -192,7 +192,7 @@ One setting, `DEMO_MODE`, decides how it behaves:
 | Files are deleted | when you delete them | automatically, after 24 hours |
 | The answer isn't in your files | web search, if you set `SERPER_API_KEY` | it says so. Web search is off |
 
-Either way, documents and questions are processed by NVIDIA NIM.
+Either way, documents and questions are processed by NVIDIA NIM, and by Cloudflare Workers AI for embeddings if you configure it.
 
 ## ⚡ Quick start
 
@@ -263,7 +263,8 @@ Deployment settings are environment variables, documented in [.env.example](.env
 
 | Variable | Default | |
 |---|---|---|
-| `NVIDIA_API_KEY` | required | LLM, vision and embedding models |
+| `NVIDIA_API_KEY` | required | LLM, vision and (unless Cloudflare is set) embedding models |
+| `CF_ACCOUNT_ID`, `CF_API_TOKEN` | empty | Use Cloudflare Workers AI (`bge-m3`) for embeddings |
 | `AUTH_SECRET` | generated | Signs visitor tokens. Set it on a server |
 | `DEMO_MODE` | `false` | Turn on for a public site: 5 files and 30 questions per visitor, files deleted after 24 hours, no web search fallback |
 | `CORS_ORIGINS` | `http://localhost:3000` | Web origins allowed to call the API |
