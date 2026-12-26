@@ -94,7 +94,7 @@ def _load_pdf_docling(path: Path) -> list[Document]:
 
     pages = doc_md.split("<!-- PageBreak -->")
     docs: list[Document] = []
-    for i, page_text in enumerate(pages):
+    for i, page_text in enumerate(pages, start=1):
         text = page_text.strip()
         if not text:
             continue
@@ -118,7 +118,7 @@ def _load_pdf_pymupdf(path: Path) -> list[Document]:
 
     for page in md_pages:
         text = page.get("text", "").strip()
-        page_num = page.get("metadata", {}).get("page", 0)
+        page_num = page.get("metadata", {}).get("page_number", 1)  # 1 is the first page
 
         if config.CAPTION_IMAGES and page.get("images"):
             captions = _caption_images(path, page_num, page["images"])
@@ -217,7 +217,10 @@ def _load_pdf(path: Path) -> list[Document]:
 
     logger.info(f"Loading {path.name} with PyPDFLoader (baseline)")
     from langchain_community.document_loaders import PyPDFLoader
-    return PyPDFLoader(str(path)).load()
+    docs = PyPDFLoader(str(path)).load()
+    for doc in docs:
+        doc.metadata["page"] = doc.metadata.get("page", 0) + 1
+    return docs
 
 
 # ── Simple loaders map ────────────────────────────────────────────────────────

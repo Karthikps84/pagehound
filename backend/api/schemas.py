@@ -26,6 +26,22 @@ class AskRequest(BaseModel):
     forced_route: Optional[Literal["qa", "summarize", "compare", "table", "code", "image", "vision_analysis"]] = None
 
 
+class SearchRequest(BaseModel):
+    query: str = Field(max_length=8000, pattern=r"\S")
+    target_files: Optional[list[str]] = None
+    limit: int = Field(default=5, ge=1, le=20)
+
+
+class Passage(BaseModel):
+    file: str
+    page: Optional[int] = None  # PDFs only, 1 is the first page
+    text: str
+
+
+class SearchResponse(BaseModel):
+    passages: list[Passage]
+
+
 class AskResponse(BaseModel):
     answer: str
     sources: list[str] = Field(default_factory=list)

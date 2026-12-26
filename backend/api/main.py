@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 import config
@@ -31,6 +31,9 @@ from api.schemas import (
     FilesResponse,
     GuestResponse,
     HealthResponse,
+    Passage,
+    SearchRequest,
+    SearchResponse,
     SessionCreateResponse,
     SpaceResponse,
     UploadResponse,
@@ -281,6 +284,38 @@ async def upload(files: list[UploadFile] = File(...), user: User = Depends(curre
         raise HTTPException(status_code=500, detail="Files were saved but indexing failed. Please try again.") from exc
 
     return UploadResponse(saved=saved, skipped=skipped, failed=failed, files_indexed=len(system.retrieval.list_known_files()))
+
+
+@app.get("/files/{name}/content")
+def file_content(name: str, user: User = Depends(current_user)):
+    """The uploaded file itself, so the web app can show the page an answer cites."""
+    if safe_filename(name) != name:
+        raise HTTPException(status_code=400, detail="Invalid file name")
+    path = resolve_data_file(name, user.data_dir)
+    if path is None:
+        raise HTTPException(status_code=404, detail="File not found")
+    # Always a download: a browser must never render an upload as a page of this site.
+    return FileResponse(path, filename=path.name, media_type="application/octet-stream",
+                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
+
+@app.post("/search", response_model=SearchResponse)
+def search(request: SearchRequest, user: User = Depends(asking_user)):
+    """The passages closest to a query, with no model writing an answer. Used by the MCP server."""
+    system = systems.get(user)
+    try:
+        found = system.retrieval.pipeline.retrieve(
+            question=request.query, source_filter=request.target_files, final_k=request.limit,
+        )
+    except Exception as exc:
+        logger.exception("search failed")
+        raise _failed(exc) from exc
+    passages = []
+    for doc in found.docs:
+        page = doc.metadata.get("page")
+        name = doc.metadata.get("source_file", "unknown")
+        passages.append(Passage(file=name, page=page if name.lower().endswith(".pdf") else None, text=doc.page_content))
+    return SearchResponse(passages=passages)
 
 
 @app.delete("/files/{name}", response_model=DeleteResponse)
