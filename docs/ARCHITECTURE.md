@@ -14,6 +14,7 @@
 | `backend/loaders/` | File formats to documents. |
 | `backend/orchestration/` | Model routing, caches, timing. |
 | `backend/eval/` | Answer-quality gate and heavier evaluation scripts. |
+| `backend/mcp_server.py` | Read-only MCP tools for agents. A client of the HTTP API, so it has no access of its own. |
 | `frontend/` | Next.js chat UI. Talks to the backend only over HTTP. |
 
 ## Life of a space
@@ -62,6 +63,11 @@ sequenceDiagram
 - **Indexing is incremental and self-healing.** A manifest records size and mtime per file. A file is recorded
   only after all its chunks are stored, so a rate-limited embedding call is retried next time. Changing
   `EMBEDDING_MODEL` rebuilds the index.
+- **Citations open the real page.** The viewer fetches the file with the visitor's token, draws the cited page
+  with PDF.js and highlights the text that appears in the retrieved passage. PDF pages are numbered from 1.
+- **Document text is data.** Prompts keep the rules in a system message and the files between `<documents>`
+  tags. This lowers the risk from text written to steer the model; it cannot remove it.
+- **A busy model is retried.** 429 and 502-504 from NVIDIA are tried again three times, then reported as busy.
 - **Only the first turn of a conversation is cached.** A follow-up like "explain more" means different things
   in different conversations.
 - **Web search is optional, and never on in demo mode.** Visitors are told their data goes to NVIDIA, so their
@@ -75,4 +81,6 @@ sequenceDiagram
 - Demo limits are per space, so clearing storage resets them. The site-wide daily limit is what caps cost, and
   that counter is in memory: a restart resets it.
 - New spaces are limited to 30 a minute per client IP. Behind a proxy that hides client IPs, all visitors share that.
+- The highlight needs a text layer: a scanned page opens without one. Office and text files show the passage itself.
+- Upgrading from 3.0 rebuilds each index once, on first use, which re-embeds the files.
 - Chroma runs embedded. A large multi-tenant deployment would want a vector database server.
