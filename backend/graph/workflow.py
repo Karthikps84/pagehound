@@ -11,7 +11,6 @@ plan -> Supervisor executes steps (with retries/parallelism)
 from __future__ import annotations
 
 import os
-import re
 import time
 import warnings
 from dataclasses import replace
@@ -69,7 +68,8 @@ logger = get_logger("workflow")
 API_KEY = os.getenv("NVIDIA_API_KEY")
 
 
-_GREETING_RE = re.compile(r"\W*(hi|hello|hey|thanks|thank you|good (morning|afternoon|evening))( there)?\W*", re.I)
+_GREETINGS = {"hi", "hi there", "hello", "hello there", "hey", "hey there", "thanks", "thank you",
+              "good morning", "good afternoon", "good evening"}
 
 def _not_found() -> dict:
     return {"answer": "I couldn't find that in your document.", "sources": [], "route": "local", "context": ""}
@@ -398,7 +398,7 @@ class MultiAgentSystem:
 
     def _greeting_result(self, question, forced_route, mem) -> dict | None:
         """A reply to "hi" or "thanks" with no search and no model call."""
-        if forced_route or not _GREETING_RE.fullmatch(question):
+        if forced_route or question.strip(" \t\n!.,?").lower() not in _GREETINGS:
             return None
         answer = "Hello! Ask me anything about your documents."
         mem.add_turn(question, answer)
