@@ -9,6 +9,7 @@ import time
 import uuid
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -291,7 +292,8 @@ def file_content(name: str, user: User = Depends(current_user)):
     """The uploaded file itself, so the web app can show the page an answer cites."""
     if safe_filename(name) != name:
         raise HTTPException(status_code=400, detail="Invalid file name")
-    path = resolve_data_file(name, user.data_dir)
+    stored = next((p.name for p in Path(user.data_dir).glob("*") if p.name == name), None)
+    path = resolve_data_file(stored, user.data_dir) if stored else None
     if path is None:
         raise HTTPException(status_code=404, detail="File not found")
     # Always a download: a browser must never render an upload as a page of this site.
