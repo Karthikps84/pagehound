@@ -104,3 +104,10 @@ def test_a_plain_i_dont_know_is_not_fact_checked(answer, checked):
     agent.llm_check = lambda *a: calls.append(a) or "none"
     result = agent.verify(answer, "Apples were picked in August.", ["a.pdf"], force_llm_check=True)
     assert bool(calls) is checked and (result["confidence"] is not None) is checked
+
+
+def test_a_greeting_needs_no_search_or_model():
+    system = MultiAgentSystem.__new__(MultiAgentSystem)  # anything that searched or called a model would fail
+    for hello in ("hi", "Hello there!", "thanks"):
+        assert system.ask(hello, memory=MemoryAgent())["sources"] == []
+    assert system._greeting_result("hi, what was revenue?", None, MemoryAgent()) is None

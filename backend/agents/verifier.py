@@ -82,7 +82,8 @@ class VerifierAgent(BaseAgent):
         flags = lexical["low_overlap_sentences"]
 
         unsupported = None
-        if force_llm_check or len(flags) >= 2:
+        llm_checked = force_llm_check or len(flags) >= 2
+        if llm_checked:
             result = self.llm_check(answer, context)
             if result.lower() not in ("none", "none.", ""):
                 unsupported = result
@@ -92,6 +93,7 @@ class VerifierAgent(BaseAgent):
             "citations": sources,
             "flags": flags,
             "unsupported_claims": unsupported,
+            "llm_checked": llm_checked,
         }
 
     @staticmethod

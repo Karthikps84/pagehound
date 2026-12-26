@@ -11,6 +11,7 @@ plan -> Supervisor executes steps (with retries/parallelism)
 from __future__ import annotations
 
 import os
+import re
 import time
 import warnings
 from dataclasses import replace
@@ -67,6 +68,8 @@ logger = get_logger("workflow")
 
 API_KEY = os.getenv("NVIDIA_API_KEY")
 
+
+_GREETING_RE = re.compile(r"\W*(hi|hello|hey|thanks|thank you|good (morning|afternoon|evening))( there)?\W*", re.I)
 
 def _not_found() -> dict:
     return {"answer": "I couldn't find that in your document.", "sources": [], "route": "local", "context": ""}
@@ -393,6 +396,18 @@ class MultiAgentSystem:
         graph.add_edge("finalize", END)
         return graph.compile()
 
+    def _greeting_result(self, question, forced_route, mem) -> dict | None:
+        """A reply to "hi" or "thanks" with no search and no model call."""
+        if forced_route or not _GREETING_RE.fullmatch(question):
+            return None
+        answer = "Hello! Ask me anything about your documents."
+        mem.add_turn(question, answer)
+        return {
+            "answer": answer, "sources": [], "route": "local", "context": "", "verification": None,
+            "dataframe": None, "confidence": None, "trace": [], "cache_hits": {}, "token_usage": {},
+            "execution_plan": {"rationale": "greeting", "target_files": [], "steps": []}, "execution_time": 0.0,
+        }
+
     def _table_result(self, question, target_files, forced_route, mem) -> dict | None:
         """A total, average or maximum computed over whole spreadsheets; None for any other question."""
         if forced_route not in (None, "table"):
@@ -430,7 +445,8 @@ class MultiAgentSystem:
 
     def prepare_stream(self, question: str, target_files: list = None, forced_route: str = None, memory: MemoryAgent = None) -> dict:
         mem = memory or self.memory
-        computed = self._table_result(question, target_files, forced_route, mem)
+        computed = (self._greeting_result(question, forced_route, mem)
+                    or self._table_result(question, target_files, forced_route, mem))
         if computed:
             return {"streamable": False, "cached": True, "result": computed}  # sent as a single `done`
         cache_key = self._response_key(question, forced_route, target_files)
@@ -561,7 +577,8 @@ class MultiAgentSystem:
                     answer, revised = reflected["answer"], True
                     verification = self.verifier.verify(answer, context, sources)
                     confidence = verification.get("confidence")
-            if confidence is not None and confidence < config.FINAL_VERIFICATION_FORCE_LLM_THRESHOLD:
+            if (confidence is not None and confidence < config.FINAL_VERIFICATION_FORCE_LLM_THRESHOLD
+                    and not verification.get("llm_checked")):
                 verification = self.verifier.verify(answer, context, sources, force_llm_check=True)
         result = {
             "answer": answer,
@@ -681,7 +698,8 @@ class MultiAgentSystem:
 
     def ask(self, question: str, target_files: list = None, forced_route: str = None, memory: MemoryAgent = None) -> dict:
         mem = memory or self.memory
-        computed = self._table_result(question, target_files, forced_route, mem)
+        computed = (self._greeting_result(question, forced_route, mem)
+                    or self._table_result(question, target_files, forced_route, mem))
         if computed:
             return computed
         cache_key = self._response_key(question, forced_route, target_files)
