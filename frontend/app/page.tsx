@@ -482,11 +482,12 @@ function ChatApp({
       setFresh(added);
       setSidebarOpen(true);
       setTimeout(() => setFresh(new Set()), 8000);
-      const parts: string[] = [];
-      if (result.saved.length) parts.push(`indexed: ${result.saved.join(", ")}`);
-      if (result.skipped.length) parts.push(`skipped (unsupported or too large): ${result.skipped.join(", ")}`);
-      if (result.failed.length) parts.push(`could not read: ${result.failed.join(", ")}`);
-      setNotice(parts.join(" — ") || "No files uploaded.");
+      const problems: string[] = [];
+      if (result.skipped.length) problems.push(`skipped (unsupported or too large): ${result.skipped.join(", ")}`);
+      if (result.failed.length) problems.push(`could not read: ${result.failed.join(", ")}`);
+      if (result.saved.length) setNotice(`indexed: ${result.saved.join(", ")}`);
+      else if (!problems.length) setNotice("No files uploaded.");
+      if (problems.length) setError(problems.join(" — "));
     } catch (err) {
       reportError(err, "Upload failed.");
     } finally {
@@ -854,7 +855,7 @@ function ChatApp({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={needsFile && !imageFile ? "Upload a document first…" : "Ask a question…"}
+            placeholder={needsFile && !imageFile ? "Add a file first…" : "Ask a question…"}
             rows={1}
             disabled={!sessionId || isSending || (files.length === 0 && !imageFile)}
             className="flex-1 resize-none rounded-xl border border-zinc-300 bg-[var(--background)] px-4 py-3 text-sm text-[var(--foreground)] outline-none transition-colors focus:border-indigo-500 disabled:opacity-50 dark:border-zinc-700"
