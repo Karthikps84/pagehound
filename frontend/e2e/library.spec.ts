@@ -34,6 +34,7 @@ test("a citation opens the cited page with the passage highlighted", async ({ pa
   const viewer = page.getByRole("dialog", { name: "Source: orchard.pdf" });
   await expect(viewer).toContainText("page 2");
   await expect(viewer.locator("[data-highlight]").first()).toBeVisible();
+  await expect(viewer.locator("[data-strong]").first()).toBeVisible(); // the sentence the answer rests on
   await expect(viewer.getByRole("status")).toHaveCount(0);
 
   await page.keyboard.press("Escape");

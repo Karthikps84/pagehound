@@ -8,15 +8,28 @@ export interface Citation {
   file: string;
   page: number | null;
   passages: string[];
+  answer?: string;
 }
 
-type Box = { left: number; top: number; width: number; height: number };
+type Box = { left: number; top: number; width: number; height: number; strong: boolean };
 
 // Extracted passages are Markdown and re-wrapped, so compare letters and digits only.
 const squash = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
+// The sentences of the passage that share the most words with the answer: its likely support.
+function keySentences(passages: string[], answer: string) {
+  const words = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]{4,}|\p{N}+/gu) ?? []);
+  const said = words(answer.replace(/\[[^\]]*\]/g, " ")); // without the citation labels
+  const scored = passages
+    .flatMap((p) => p.split(/\n{2,}/))
+    .flatMap((paragraph) => paragraph.replace(/\n/g, " ").split(/(?<=[.!?])\s+/))
+    .map((text) => ({ text, score: [...words(text)].filter((w) => said.has(w)).length }));
+  const best = Math.max(0, ...scored.map((s) => s.score));
+  return best < 2 ? [] : scored.filter((s) => s.score >= Math.max(2, best * 0.6)).map((s) => s.text);
+}
+
 export default function CitationViewer({ citation, onClose }: { citation: Citation; onClose: () => void }) {
-  const { file, page, passages } = citation;
+  const { file, page, passages, answer } = citation;
   const isPdf = file.toLowerCase().endsWith(".pdf");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -58,16 +71,30 @@ export default function CitationViewer({ citation, onClose }: { citation: Citati
       const wanted = squash(passages.join(" "));
       const items = (await pdfPage.getTextContent()).items.filter((i) => "str" in i && squash(i.str) !== "");
       const hits = items.map((i) => "str" in i && squash(i.str).length >= 4 && wanted.includes(squash(i.str)));
+
+      // the lines that hold a key sentence, found by position in the page's text
+      const texts = items.map((i) => ("str" in i ? squash(i.str) : ""));
+      const starts: number[] = [];
+      texts.reduce((at, t) => (starts.push(at), at + t.length), 0);
+      const pageText = texts.join("");
+      const strong = new Set<number>();
+      for (const sentence of keySentences(passages, answer ?? "")) {
+        const s = squash(sentence);
+        const from = s ? pageText.indexOf(s) : -1;
+        if (from < 0) continue;
+        texts.forEach((t, n) => starts[n] < from + s.length && starts[n] + t.length > from && strong.add(n));
+      }
       const found: Box[] = [];
       items.forEach((item, n) => {
         // a short piece between two matched ones belongs to the same passage
-        const hit = hits[n] || (hits[n - 1] && hits[n + 1] && "str" in item && wanted.includes(squash(item.str)));
+        const hit = strong.has(n) || hits[n] || (hits[n - 1] && hits[n + 1] && "str" in item && wanted.includes(squash(item.str)));
         if (!hit || !("transform" in item)) return;
         const [, , c, d, x, y] = item.transform;
         const height = Math.hypot(c, d);
         const [x1, y1] = viewport.convertToViewportPoint(x, y - height * 0.2);
         const [x2, y2] = viewport.convertToViewportPoint(x + item.width, y + height);
         found.push({
+          strong: strong.has(n),
           left: (Math.min(x1, x2) / viewport.width) * 100,
           top: (Math.min(y1, y2) / viewport.height) * 100,
           width: (Math.abs(x2 - x1) / viewport.width) * 100,
@@ -85,10 +112,11 @@ export default function CitationViewer({ citation, onClose }: { citation: Citati
       cancelled = true;
       close();
     };
-  }, [file, page, passages, isPdf]);
+  }, [file, page, passages, answer, isPdf]);
 
   useEffect(() => {
-    document.querySelector("[data-highlight]")?.scrollIntoView({ block: "center" });
+    const target = document.querySelector("[data-strong]") ?? document.querySelector("[data-highlight]");
+    target?.scrollIntoView({ block: "center" });
   }, [boxes]);
 
   return (
@@ -118,7 +146,10 @@ export default function CitationViewer({ citation, onClose }: { citation: Citati
                 <span
                   key={i}
                   data-highlight
-                  className="absolute bg-yellow-300/50 mix-blend-multiply"
+                  data-strong={box.strong || undefined}
+                  className={`absolute mix-blend-multiply ${
+                    box.strong ? "bg-amber-300/80" : boxes.some((b) => b.strong) ? "bg-yellow-100/80" : "bg-yellow-300/50"
+                  }`}
                   style={{ left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%` }}
                 />
               ))}

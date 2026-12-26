@@ -51,12 +51,12 @@ function linkifyCitations(text: string): string {
 }
 
 // "file.pdf p.3" (a citation in the answer) plus the passages retrieved for it
-function toCitation(label: string, docs: RetrievedDoc[] = []): Citation {
+function toCitation(label: string, docs: RetrievedDoc[] = [], answer?: string): Citation {
   const [, file, page] = label.match(/^(.*?)(?:\s+p\.(\d+))?$/)!;
   const passages = docs
     .filter((d) => d.metadata?.source_file === file && (!page || d.metadata?.page === Number(page)))
     .map((d) => d.content);
-  return { file, page: page ? Number(page) : null, passages };
+  return { file, page: page ? Number(page) : null, passages, answer };
 }
 
 function formatSize(bytes: number): string {
@@ -687,7 +687,7 @@ function ChatApp({
                           a: ({ href, children }) =>
                             href?.startsWith("cite:") ? (
                               <button
-                                onClick={() => setCitation(toCitation(decodeURIComponent(href.slice(5)), m.docs))}
+                                onClick={() => setCitation(toCitation(decodeURIComponent(href.slice(5)), m.docs, m.text))}
                                 title={`Show ${decodeURIComponent(href.slice(5))}`}
                                 className="mx-0.5 inline-flex items-center rounded-md bg-indigo-500/10 px-1.5 py-0.5 align-baseline text-[11px] font-medium text-indigo-500 hover:bg-indigo-500/25 dark:text-indigo-300"
                               >
@@ -736,7 +736,7 @@ function ChatApp({
                         {m.revised && <Badge>revised after a check</Badge>}
                         {m.route && <Badge>{m.route}</Badge>}
                         {m.latency != null && <Badge>{m.latency.toFixed(1)}s</Badge>}
-                        {m.docs && m.docs.length > 0 && <SourcesDisclosure docs={m.docs} onOpen={setCitation} />}
+                        {m.docs && m.docs.length > 0 && <SourcesDisclosure docs={m.docs} onOpen={(c) => setCitation({ ...c, answer: m.text })} />}
                       </div>
                     )}
                 </div>
