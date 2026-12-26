@@ -32,6 +32,8 @@ a private space for every visitor, no sign-up. **FastAPI** + **Next.js**, runnin
 |:-:|---|---|
 | 🟢 | **upload a file** | `api` → `loaders` → `vectorstore` (split, embed, index into your private space) |
 | 🟣 | **ask a question** | `api` → `router` → `retriever` → `qa` → `verifier` |
+| 🧮 | **ask a spreadsheet for a total** | `api` → `tabular` (the model picks the calculation, pandas runs it over every row) |
+| 📖 | **summarize or compare** | `api` → `router` → `summarizer` / `comparison` → `longdoc` (reads long files whole) |
 | 🟡 | **ask something big** | `api` → `router` → `planner` → `supervisor` → specialist agents → `verifier` |
 | 🩷 | **attach a picture** | `api` → `image` (vision model) or `vision_analysis` (YOLO) |
 | 🔵 | **ask what your files don't know** | self-hosted: `retriever` → `web_search` → `qa` (needs `SERPER_API_KEY`). Public demo: *"I couldn't find that in your document."* |
@@ -83,6 +85,8 @@ flowchart TB
         summ["summarizer"]
         comp["comparison"]
         table["table"]
+        tab["tabular"]
+        long["longdoc"]
         code["coding"]
         img["image"]
         yolo["vision_analysis"]
@@ -138,6 +142,8 @@ flowchart TB
     wf --> sup
     wf --> mem
     wf --> qa & summ & comp & table & code & img & yolo
+    wf --> tab
+    summ & comp --> long
     wf --> ver
     wf --> ref
     wf --> ra
@@ -229,6 +235,10 @@ There is also the original Streamlit UI (`cd backend && uv run streamlit run app
 - 📚 **Reads what you have**: PDF, Word, Excel, PowerPoint, CSV, Markdown, text and images
 - 🔎 **Finds the right passage**: dense vectors + BM25, rank fusion, re-ranking and MMR, so exact terms *and* meaning both work
 - 📌 **Shows its source**: answers carry `[file p.X]` citations
+- ➗ **Calculates over the whole spreadsheet**: totals, averages, medians, minimums, maximums and counts in CSV and Excel files, with filters and grouping. The arithmetic is done by pandas on every row, not by the model, and no model-written code is run
+- 📖 **Reads long documents whole**: summaries and comparisons work through the file in order, not just the first few passages (up to about 600 pages per file; past that, the answer says so)
+- ✅ **Checks its answers**: each answer from your documents gets a confidence score, a weak one can be rewritten against its sources, and one that still scores low is shown with a warning
+- 🚩 **Says when a file can't be read**: a corrupt file is reported at upload instead of being listed as indexed
 - ⚡ **Streams**: words appear as the model writes them
 - 🧮 **Does more than Q&A**: summaries, document comparison, table extraction, code, and object detection on images
 - 🔐 **Private without an account**: every browser gets its own documents and its own index, with nothing to sign up for
@@ -238,7 +248,7 @@ There is also the original Streamlit UI (`cd backend && uv run streamlit run app
 
 | | |
 |---|---|
-| **Tests** | 110+ unit and API tests that run in seconds with no API keys, including regression tests for cross-visitor file access |
+| **Tests** | 160+ unit and API tests that run in seconds with no API keys, including regression tests for cross-visitor file access |
 | **Quality gate** | 30 questions against a reference corpus, run on the real models; CI fails below 80% |
 | **CI/CD** | Lint, tests and build on every PR, CodeQL, Dependabot, semantic versioning with release-please, Docker images on GHCR |
 | **Security** | per-visitor isolation with signed tokens, rate limiting, upload limits, a demo mode with usage caps and automatic deletion, no internal errors in API responses |
@@ -278,6 +288,9 @@ Models and retrieval knobs live in [backend/config.py](backend/config.py).
 ```bash
 make check   # lint + tests + frontend build, same as CI
 make eval    # answer-quality check against the real models
+
+# summaries, comparisons and facts across two long documents (downloads them first)
+cd backend && uv run python eval/fetch_long_docs.py && uv run python eval/long_eval.py
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports go through [SECURITY.md](SECURITY.md).
