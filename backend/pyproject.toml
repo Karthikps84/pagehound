@@ -45,6 +45,10 @@ dev = [
     "pytest-mock==3.17.0",
     "httpx==0.29.0",
     "ruff==0.17.7",
+    {include-group = "mcp"},
+]
+mcp = [
+    "mcp>=2.4,<3",
 ]
 
 [tool.pytest.ini_options]
