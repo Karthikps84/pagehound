@@ -8,6 +8,15 @@ from prompts.prompt_library import VERIFY_PROMPT
 import config
 
 
+_REFUSAL_RE = re.compile(r"\W*i (don['’]t know|do not know|couldn['’]t find|could not find)\b", re.I)
+
+
+def is_refusal(answer: str) -> bool:
+    """A short "I don't know" with nothing claimed after it."""
+    return (len(answer) <= 200 and bool(_REFUSAL_RE.match(answer))
+            and not re.search(r"\b(but|however|although)\b", answer, re.I))
+
+
 class VerifierAgent(BaseAgent):
     """
     Attaches citations and a confidence score to a generated answer, and
@@ -64,8 +73,8 @@ class VerifierAgent(BaseAgent):
         the LLM fact-checker when the lexical pass finds real risk signal
         or the caller asks for it explicitly (e.g. for a high-stakes answer).
         """
-        if not context.strip():
-            # No context to verify against (e.g. web/code/general answers) --
+        if not context.strip() or is_refusal(answer):
+            # Nothing to check, or no context to verify against (e.g. web/code/general answers) --
             # skip lexical scoring, it would be meaningless.
             return {"confidence": None, "citations": sources, "flags": [], "unsupported_claims": None}
 

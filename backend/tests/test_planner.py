@@ -14,6 +14,8 @@ def planner(fake_llm):
         "Which tool creates release pull requests and the changelog?",
         "What are the pros and cons of hybrid search in this system?",
         "Short question and more",
+        "How much did irrigation water use fall, and why?",
+        "How were the storage losses reduced this year and how?",
     ],
 )
 def test_single_question_with_and_is_not_compound(planner, q):

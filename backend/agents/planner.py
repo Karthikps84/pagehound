@@ -28,7 +28,7 @@ class PlannerAgent(BaseAgent):
         only bother decomposing if the question plausibly has multiple asks."""
         if len(question) <= 40:
             return False
-        q = question.lower()
+        q = re.sub(r",? and (why|how)\W*$", "", question.lower())  # "..., and why?" asks one thing
         if any(j in q for j in (" then ", " also ", "; ")) or q.count("?") > 1:
             return True
         # A bare " and " usually joins two nouns ("pull requests and the changelog"),
