@@ -408,7 +408,14 @@ class MultiAgentSystem:
         route = self.router.classify_keywords(question)
         if route in ("summarize", "compare", "code", "vision_analysis") or self.planner.is_compound(question):
             return None
-        files = target_files or self.router.match_files_in_question(question) or files
+        named = target_files or self.router.match_files_in_question(question)
+        if not named and any(Path(f).suffix.lower() not in STRUCTURED_EXTENSIONS for f in files):
+            # "How many crates did they produce?" may be answered by a report that sits beside the sheet.
+            probe = question if tabular.wants_calculation(question) else f"{previous} {question}"
+            closest = self.retrieval.pipeline.retrieve(question=probe).docs[:1]
+            if closest and Path(closest[0].metadata.get("source_file", "")).suffix.lower() not in STRUCTURED_EXTENSIONS:
+                return None
+        files = named or files
         start = time.time()
         found = tabular.calculate(question, [self.data_dir / f for f in files], history, self.table_planner.invoke)
         if found is None:
