@@ -59,6 +59,42 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
+  e2e:
+    name: End-to-end (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install backend
+        working-directory: backend
+        run: uv python install && uv sync --group dev
+
+      - name: Install frontend and browser
+        working-directory: frontend
+        run: npm ci && npx playwright install --with-deps chromium
+
+      # Stand-in models: no API keys, so this also runs on pull requests from forks.
+      - name: Test
+        working-directory: frontend
+        run: npx playwright test
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: frontend/test-results
+
   pr-title:
     name: PR title follows Conventional Commits
     if: github.event_name == 'pull_request'

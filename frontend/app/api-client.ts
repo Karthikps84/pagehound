@@ -242,6 +242,12 @@ export async function listFiles(): Promise<FileInfo[]> {
     : data.files.map((name) => ({ name, size_bytes: 0, kind: "file" }));
 }
 
+export async function fetchFile(name: string): Promise<ArrayBuffer> {
+  const res = await authFetch(`${API_URL}/files/${encodeURIComponent(name)}/content`);
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return res.arrayBuffer();
+}
+
 export async function deleteFile(name: string): Promise<string[]> {
   const res = await authFetch(`${API_URL}/files/${encodeURIComponent(name)}`, { method: "DELETE" });
   return (await handle<{ files: string[] }>(res)).files;
