@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -21,6 +21,7 @@ import {
   type RetrievedDoc,
   type SpaceInfo,
 } from "./api-client";
+import CitationViewer, { type Citation } from "./citation-viewer";
 
 interface Message {
   id: string;
@@ -47,6 +48,15 @@ function linkifyCitations(text: string): string {
     const short = clean.length > 28 ? clean.slice(0, 25) + "… " + page : clean;
     return `[${short}](cite:${encodeURIComponent(clean)})`;
   });
+}
+
+// "file.pdf p.3" (a citation in the answer) plus the passages retrieved for it
+function toCitation(label: string, docs: RetrievedDoc[] = [], answer?: string): Citation {
+  const [, file, page] = label.match(/^(.*?)(?:\s+p\.(\d+))?$/)!;
+  const passages = docs
+    .filter((d) => d.metadata?.source_file === file && (!page || d.metadata?.page === Number(page)))
+    .map((d) => d.content);
+  return { file, page: page ? Number(page) : null, passages, answer };
 }
 
 function formatSize(bytes: number): string {
@@ -172,7 +182,7 @@ function Badge({ children }: { children: React.ReactNode }) {
   );
 }
 
-function SourcesDisclosure({ docs }: { docs: RetrievedDoc[] }) {
+function SourcesDisclosure({ docs, onOpen }: { docs: RetrievedDoc[]; onOpen: (citation: Citation) => void }) {
   const [open, setOpen] = useState(false);
   if (docs.length === 0) return null;
 
@@ -198,16 +208,17 @@ function SourcesDisclosure({ docs }: { docs: RetrievedDoc[] }) {
                 const file = (d.metadata?.source_file as string) ?? "unknown";
                 const page = d.metadata?.page;
                 return (
-                  <div
+                  <button
                     key={i}
-                    className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                    onClick={() => onOpen({ file, page: typeof page === "number" ? page : null, passages: [d.content] })}
+                    className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-left text-xs text-zinc-600 hover:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
                   >
                     <div className="mb-1 font-medium text-zinc-500 dark:text-zinc-400">
                       {file}
                       {page != null ? ` · p.${page}` : ""}
                     </div>
                     <p className="line-clamp-3">{d.content}</p>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -268,6 +279,8 @@ function ChatApp({
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageMode, setImageMode] = useState<"ask" | "detect">("detect");
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [citation, setCitation] = useState<Citation | null>(null);
+  const closeCitation = useCallback(() => setCitation(null), []);
 
   function reportError(err: unknown, fallback: string) {
     if (err instanceof SpaceExpiredError) {
@@ -469,11 +482,12 @@ function ChatApp({
       setFresh(added);
       setSidebarOpen(true);
       setTimeout(() => setFresh(new Set()), 8000);
-      const parts: string[] = [];
-      if (result.saved.length) parts.push(`indexed: ${result.saved.join(", ")}`);
-      if (result.skipped.length) parts.push(`skipped (unsupported or too large): ${result.skipped.join(", ")}`);
-      if (result.failed.length) parts.push(`could not read: ${result.failed.join(", ")}`);
-      setNotice(parts.join(" — ") || "No files uploaded.");
+      const problems: string[] = [];
+      if (result.skipped.length) problems.push(`skipped (unsupported or too large): ${result.skipped.join(", ")}`);
+      if (result.failed.length) problems.push(`could not read: ${result.failed.join(", ")}`);
+      if (result.saved.length) setNotice(`indexed: ${result.saved.join(", ")}`);
+      else if (!problems.length) setNotice("No files uploaded.");
+      if (problems.length) setError(problems.join(" — "));
     } catch (err) {
       reportError(err, "Upload failed.");
     } finally {
@@ -500,9 +514,9 @@ function ChatApp({
     : null;
 
   return (
-    <div className="flex flex-1 bg-[var(--background)]">
-      <div className="flex min-w-0 flex-1 flex-col">
-      <header className="flex items-center justify-between border-b border-zinc-200/70 bg-[var(--surface)]/80 px-6 py-4 backdrop-blur-sm dark:border-zinc-800/70">
+    <div className="flex min-h-0 flex-1 bg-[var(--background)]">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <header className="flex items-center justify-between border-b border-zinc-200/70 bg-[var(--surface)]/80 px-3 py-4 sm:px-6 backdrop-blur-sm dark:border-zinc-800/70">
         <div className="flex items-center gap-3">
           <div className="gradient-ring flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-md shadow-indigo-500/20">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -511,7 +525,7 @@ function ChatApp({
           </div>
           <div>
             <h1 className="gradient-text text-lg font-bold leading-tight">PageHound</h1>
-            <p className="text-[11px] text-zinc-400 dark:text-zinc-500">ask your documents anything</p>
+            <p className="hidden text-[11px] text-zinc-400 sm:block dark:text-zinc-500">ask your documents anything</p>
           </div>
         </div>
         <div className="flex items-center gap-3 text-sm text-zinc-500 dark:text-zinc-400">
@@ -519,7 +533,7 @@ function ChatApp({
             <button
               onClick={() => setSidebarOpen((v) => !v)}
               aria-expanded={sidebarOpen}
-              className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`flex items-center gap-2 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
                 sidebarOpen
                   ? "border-indigo-500 bg-indigo-500/10 text-indigo-500"
                   : "border-[var(--surface-border)] hover:border-indigo-500 hover:text-indigo-500"
@@ -574,7 +588,7 @@ function ChatApp({
         </div>
       </header>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-6">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-6 sm:px-6">
         <div className="mx-auto flex max-w-4xl flex-col gap-5">
           {messages.length === 0 && filesLoaded && (
             <motion.div
@@ -673,12 +687,13 @@ function ChatApp({
                         components={{
                           a: ({ href, children }) =>
                             href?.startsWith("cite:") ? (
-                              <span
-                                title={decodeURIComponent(href.slice(5))}
-                                className="mx-0.5 inline-flex items-center rounded-md bg-indigo-500/10 px-1.5 py-0.5 align-baseline text-[11px] font-medium text-indigo-500 dark:text-indigo-300"
+                              <button
+                                onClick={() => setCitation(toCitation(decodeURIComponent(href.slice(5)), m.docs, m.text))}
+                                title={`Show ${decodeURIComponent(href.slice(5))}`}
+                                className="mx-0.5 inline-flex items-center rounded-md bg-indigo-500/10 px-1.5 py-0.5 align-baseline text-[11px] font-medium text-indigo-500 hover:bg-indigo-500/25 dark:text-indigo-300"
                               >
                                 {children}
-                              </span>
+                              </button>
                             ) : (
                               <a href={href} target="_blank" rel="noreferrer">
                                 {children}
@@ -722,7 +737,7 @@ function ChatApp({
                         {m.revised && <Badge>revised after a check</Badge>}
                         {m.route && <Badge>{m.route}</Badge>}
                         {m.latency != null && <Badge>{m.latency.toFixed(1)}s</Badge>}
-                        {m.docs && m.docs.length > 0 && <SourcesDisclosure docs={m.docs} />}
+                        {m.docs && m.docs.length > 0 && <SourcesDisclosure docs={m.docs} onOpen={(c) => setCitation({ ...c, answer: m.text })} />}
                       </div>
                     )}
                 </div>
@@ -840,7 +855,7 @@ function ChatApp({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={needsFile && !imageFile ? "Upload a document first…" : "Ask a question…"}
+            placeholder={needsFile && !imageFile ? "Add a file first…" : "Ask a question…"}
             rows={1}
             disabled={!sessionId || isSending || (files.length === 0 && !imageFile)}
             className="flex-1 resize-none rounded-xl border border-zinc-300 bg-[var(--background)] px-4 py-3 text-sm text-[var(--foreground)] outline-none transition-colors focus:border-indigo-500 disabled:opacity-50 dark:border-zinc-700"
@@ -862,6 +877,7 @@ function ChatApp({
         </div>
       </div>
       </div>
+      {citation && <CitationViewer citation={citation} onClose={closeCitation} />}
     </div>
   );
 }

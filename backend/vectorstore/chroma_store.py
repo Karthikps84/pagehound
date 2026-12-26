@@ -27,6 +27,8 @@ logger = get_logger("vectorstore")
 
 ProgressFn = Optional[Callable[[int, str], None]]
 
+INDEX_VERSION = 2  # raise when chunk text or metadata changes shape; older indexes are then rebuilt
+
 
 class VectorStoreManager:
     def __init__(self, data_dir: Path, storage_dir: Path, embeddings: NVIDIAEmbeddings):
@@ -66,6 +68,7 @@ class VectorStoreManager:
                     # An empty hash never matches, so the next initialize() retries the failed files.
                     "dataset_hash": "" if failed else compute_dataset_hash(self.data_dir),
                     "embedding_model": config.EMBEDDING_MODEL,
+                    "index_version": INDEX_VERSION,
                     "files": {n: v for n, v in files.items() if n not in failed},
                 },
                 f, indent=4,
@@ -74,7 +77,8 @@ class VectorStoreManager:
     def _model_changed(self) -> bool:
         try:
             with open(self._hash_file()) as f:
-                return json.load(f).get("embedding_model") != config.EMBEDDING_MODEL
+                saved = json.load(f)
+            return (saved.get("embedding_model"), saved.get("index_version")) != (config.EMBEDDING_MODEL, INDEX_VERSION)
         except Exception:
             return True
 
@@ -229,7 +233,7 @@ class VectorStoreManager:
 
         model_changed = has_existing and self._model_changed()
         if model_changed:
-            logger.info("Embedding model changed. Rebuilding the index.")
+            logger.info("Embedding model or index format changed. Rebuilding the index.")
 
         if has_existing and not model_changed and not self._dataset_changed():
             logger.info("Dataset unchanged. Loading existing index.")

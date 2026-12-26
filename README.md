@@ -234,7 +234,8 @@ There is also the original Streamlit UI (`cd backend && uv run streamlit run app
 
 - 📚 **Reads what you have**: PDF, Word, Excel, PowerPoint, CSV, Markdown, text and images
 - 🔎 **Finds the right passage**: dense vectors + BM25, rank fusion, re-ranking and MMR, so exact terms *and* meaning both work
-- 📌 **Shows its source**: answers carry `[file p.X]` citations
+- 📌 **Shows its source**: answers carry `[file p.X]` citations. Click one to see that PDF page with the passage highlighted
+- 🤝 **Works with your agent**: an [MCP server](#-let-an-agent-search-your-library) lets Claude and other agents search your library
 - ➗ **Calculates over the whole spreadsheet**: totals, averages, medians, minimums, maximums and counts in CSV and Excel files, with filters and grouping. The arithmetic is done by pandas on every row, not by the model, and no model-written code is run
 - 📖 **Reads long documents whole**: summaries and comparisons work through the file in order, not just the first few passages (up to about 600 pages per file; past that, the answer says so)
 - ✅ **Checks its answers**: each answer from your documents gets a confidence score, a weak one can be rewritten against its sources, and one that still scores low is shown with a warning
@@ -248,7 +249,7 @@ There is also the original Streamlit UI (`cd backend && uv run streamlit run app
 
 | | |
 |---|---|
-| **Tests** | 160+ unit and API tests that run in seconds with no API keys, including regression tests for cross-visitor file access |
+| **Tests** | 170+ unit and API tests with no API keys, including regression tests for cross-visitor file access, and Playwright tests that drive the real app on a desktop and a phone screen |
 | **Quality gate** | 30 questions against a reference corpus, run on the real models; CI fails below 80% |
 | **CI/CD** | Lint, tests and build on every PR, CodeQL, Dependabot, semantic versioning with release-please, Docker images on GHCR |
 | **Security** | per-visitor isolation with signed tokens, rate limiting, upload limits, a demo mode with usage caps and automatic deletion, no internal errors in API responses |
@@ -265,7 +266,22 @@ Interactive docs are at `http://localhost:8000/docs`. Everything except `/health
 | `POST /ask/stream` | Server-sent events: `meta`, many `token`, then `done` with the full answer |
 | `POST /ask` | The same answer in one response |
 | `GET /files`, `POST /upload`, `DELETE /files/{name}` | Your documents |
+| `GET /files/{name}/content` | Download one of your files |
+| `POST /search` | The passages that best match a query, without a written answer |
 | `POST /ask/image`, `POST /ask/vision-analysis` | Ask about an image / detect objects in it |
+
+## 🤝 Let an agent search your library
+
+The MCP server gives an agent two read-only tools, `list_documents` and `search_documents`. It talks to your running PageHound as you, so it sees your files and nobody else's.
+
+1. Open the web app, and in the browser console run `localStorage.getItem("pagehound_token")`.
+2. Add the server to your agent. For Claude Code, from the repository folder:
+
+```bash
+claude mcp add pagehound -e PAGEHOUND_TOKEN=paste-your-token -e PAGEHOUND_URL=http://localhost:8000 -- uv run --directory "$PWD/backend" python mcp_server.py
+```
+
+The token opens your files, so treat it like a password. On a public demo each search counts as one question.
 
 ## ⚙️ Configuration
 
@@ -287,21 +303,18 @@ Models and retrieval knobs live in [backend/config.py](backend/config.py).
 
 ```bash
 make check   # lint + tests + frontend build, same as CI
+make e2e     # browser tests with stand-in models (once: cd frontend && npx playwright install chromium)
 make eval    # answer-quality check against the real models
 
-# summaries, comparisons and facts across two long documents (downloads them first)
-cd backend && uv run python eval/fetch_long_docs.py && uv run python eval/long_eval.py
+make eval-long   # summaries, comparisons and facts across two long documents (downloads them first)
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports go through [SECURITY.md](SECURITY.md).
 
 ## 🗺️ Roadmap
 
-- [ ] Click a citation to see the passage highlighted in the PDF
 - [ ] Persistent chat history
 - [ ] Fully offline mode with Ollama
-- [ ] MCP server, so agents like Claude can search your library
-- [ ] Playwright end-to-end tests
 
 ## 📄 License
 

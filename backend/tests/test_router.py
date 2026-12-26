@@ -64,3 +64,9 @@ def test_docker_images_question_is_not_routed_to_image(fake_llm):
 )
 def test_real_image_questions_still_route_to_image(fake_llm, q):
     assert _router(fake_llm, files=[]).classify_keywords(q) == "image"
+
+
+def test_a_figure_compared_to_another_is_not_a_document_comparison(fake_llm):
+    router = RouterAgent(fake_llm, known_files_fn=lambda: [])
+    assert router.classify_keywords("How much did revenue grow compared to 2024?") == "qa"
+    assert router.classify_keywords("Summarize sales compared with last year") == "summarize"

@@ -1,3 +1,4 @@
+import re
 import time
 
 from agents.base import BaseAgent
@@ -86,9 +87,17 @@ class RetrievalAgent(BaseAgent):
     def _match_files_in_question(self, question: str) -> list:
         from pathlib import Path
         q = question.lower()
-        matches = []
-        for fname in self.list_known_files():
-            stem = Path(fname).stem.lower()
-            if stem in q or fname.lower() in q:
-                matches.append(fname)
-        return matches
+        files = self.list_known_files()
+        named = [f for f in files if Path(f).stem.lower() in q or f.lower() in q]
+        if named:
+            return named
+
+        # "the 2024 and 2025 reports" names annual-report-2024.pdf without spelling it out
+        def words(text):
+            return {w.rstrip("s") for w in re.findall(r"[a-z0-9]{4,}", text.lower())}
+
+        asked = words(q)
+        scores = {f: len(words(Path(f).stem) & asked) for f in files}
+        best = max(scores.values(), default=0)
+        picked = [f for f in files if scores[f] == best]
+        return picked if best >= 2 or (best == 1 and len(picked) >= 2) else []

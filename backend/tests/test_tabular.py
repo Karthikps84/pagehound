@@ -66,3 +66,21 @@ def test_the_word_figure_does_not_skip_the_calculator(sales):
     system.table_planner = SimpleNamespace(invoke=_ask({"op": "mean", "column": "sales"}))
     result = system._table_result("What is the average sales figure?", None, None, MemoryAgent())
     assert result["route"] == "table" and "449.50" in result["answer"]
+
+
+@pytest.mark.parametrize("closest, route", [("report.pdf", None), ("sales.csv", "table")])
+def test_a_document_beside_the_sheet_can_answer_how_many(sales, closest, route):
+    files = [sales.name, "report.pdf"]
+    system = MultiAgentSystem.__new__(MultiAgentSystem)
+    system.router = RouterAgent.__new__(RouterAgent)
+    system.router._known_files_fn = lambda: files
+    hit = SimpleNamespace(metadata={"source_file": closest})
+    system.retrieval = SimpleNamespace(
+        list_known_files=lambda: files,
+        pipeline=SimpleNamespace(retrieve=lambda question: SimpleNamespace(docs=[hit])),
+    )
+    system.planner = SimpleNamespace(is_compound=lambda q: False)
+    system.data_dir = sales.parent
+    system.table_planner = SimpleNamespace(invoke=_ask({"op": "count"}))
+    result = system._table_result("How many were there?", None, None, MemoryAgent())
+    assert (result and result["route"]) == route

@@ -522,3 +522,16 @@ def test_chat_history_is_forgotten_when_a_document_goes(client, change):
 def test_bad_questions_are_rejected_not_crashed(client, path, body):
     headers = _visitor(client)
     assert client.post(path, json={"session_id": "s", **body}, headers=headers).status_code == 422
+
+
+def test_a_busy_model_is_a_503_that_says_so_not_a_500(client, monkeypatch):
+    def busy(*args, **kwargs):
+        raise Exception("[503] Service Unavailable\ncontent safety screening is temporarily unavailable")
+
+    monkeypatch.setattr(FakeSystem, "answer_about_uploaded_image", busy)
+    headers = _visitor(client)
+    session = client.post("/sessions", headers=headers).json()["session_id"]
+    response = client.post("/ask/image", headers=headers, data={"session_id": session, "question": "what?"},
+                           files={"file": ("a.png", b"png", "image/png")})
+    assert response.status_code == 503
+    assert "busy" in response.json()["detail"]

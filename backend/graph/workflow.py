@@ -53,6 +53,7 @@ from agents.vision_analysis import VisionAnalysisAgent
 from graph.state import AgentState, SharedAgentState
 from orchestration.cache import CacheConfig, CacheManager, CachedEmbeddings
 from orchestration.model_router import ModelRegistry, TaskModelRouter
+from orchestration import nvidia_retry
 from orchestration.observability import ObservabilityTracker
 from utils.langsmith_setup import setup_langsmith
 from utils.logger import get_logger
@@ -61,10 +62,14 @@ from vectorstore.embeddings import make_embeddings
 from vectorstore.chroma_store import VectorStoreManager
 
 load_dotenv()
+nvidia_retry.install()
 logger = get_logger("workflow")
 
 API_KEY = os.getenv("NVIDIA_API_KEY")
 
+
+_GREETINGS = {"hi", "hi there", "hello", "hello there", "hey", "hey there", "thanks", "thank you",
+              "good morning", "good afternoon", "good evening"}
 
 def _not_found() -> dict:
     return {"answer": "I couldn't find that in your document.", "sources": [], "route": "local", "context": ""}
@@ -391,6 +396,18 @@ class MultiAgentSystem:
         graph.add_edge("finalize", END)
         return graph.compile()
 
+    def _greeting_result(self, question, forced_route, mem) -> dict | None:
+        """A reply to "hi" or "thanks" with no search and no model call."""
+        if forced_route or question.strip(" \t\n!.,?").lower() not in _GREETINGS:
+            return None
+        answer = "Hello! Ask me anything about your documents."
+        mem.add_turn(question, answer)
+        return {
+            "answer": answer, "sources": [], "route": "local", "context": "", "verification": None,
+            "dataframe": None, "confidence": None, "trace": [], "cache_hits": {}, "token_usage": {},
+            "execution_plan": {"rationale": "greeting", "target_files": [], "steps": []}, "execution_time": 0.0,
+        }
+
     def _table_result(self, question, target_files, forced_route, mem) -> dict | None:
         """A total, average or maximum computed over whole spreadsheets; None for any other question."""
         if forced_route not in (None, "table"):
@@ -406,7 +423,14 @@ class MultiAgentSystem:
         route = self.router.classify_keywords(question)
         if route in ("summarize", "compare", "code", "vision_analysis") or self.planner.is_compound(question):
             return None
-        files = target_files or self.router.match_files_in_question(question) or files
+        named = target_files or self.router.match_files_in_question(question)
+        if not named and any(Path(f).suffix.lower() not in STRUCTURED_EXTENSIONS for f in files):
+            # "How many crates did they produce?" may be answered by a report that sits beside the sheet.
+            probe = question if tabular.wants_calculation(question) else f"{previous} {question}"
+            closest = self.retrieval.pipeline.retrieve(question=probe).docs[:1]
+            if closest and Path(closest[0].metadata.get("source_file", "")).suffix.lower() not in STRUCTURED_EXTENSIONS:
+                return None
+        files = named or files
         start = time.time()
         found = tabular.calculate(question, [self.data_dir / f for f in files], history, self.table_planner.invoke)
         if found is None:
@@ -421,7 +445,8 @@ class MultiAgentSystem:
 
     def prepare_stream(self, question: str, target_files: list = None, forced_route: str = None, memory: MemoryAgent = None) -> dict:
         mem = memory or self.memory
-        computed = self._table_result(question, target_files, forced_route, mem)
+        computed = (self._greeting_result(question, forced_route, mem)
+                    or self._table_result(question, target_files, forced_route, mem))
         if computed:
             return {"streamable": False, "cached": True, "result": computed}  # sent as a single `done`
         cache_key = self._response_key(question, forced_route, target_files)
@@ -552,7 +577,8 @@ class MultiAgentSystem:
                     answer, revised = reflected["answer"], True
                     verification = self.verifier.verify(answer, context, sources)
                     confidence = verification.get("confidence")
-            if confidence is not None and confidence < config.FINAL_VERIFICATION_FORCE_LLM_THRESHOLD:
+            if (confidence is not None and confidence < config.FINAL_VERIFICATION_FORCE_LLM_THRESHOLD
+                    and not verification.get("llm_checked")):
                 verification = self.verifier.verify(answer, context, sources, force_llm_check=True)
         result = {
             "answer": answer,
@@ -672,7 +698,8 @@ class MultiAgentSystem:
 
     def ask(self, question: str, target_files: list = None, forced_route: str = None, memory: MemoryAgent = None) -> dict:
         mem = memory or self.memory
-        computed = self._table_result(question, target_files, forced_route, mem)
+        computed = (self._greeting_result(question, forced_route, mem)
+                    or self._table_result(question, target_files, forced_route, mem))
         if computed:
             return computed
         cache_key = self._response_key(question, forced_route, target_files)

@@ -36,7 +36,8 @@ Earlier questions:
 Question: {question}
 
 Format: {{"op": "sum|mean|median|min|max|count", "table": 0, "column": "name", "filters": [{{"column": "name", "op": "==|!=|>|>=|<|<=|contains", "value": "x"}}], "group_by": null}}
-Use "group_by" for questions like "which region has the highest total".
+Use "group_by" for questions like "which region has the highest total" or "which region sold the most"
+(op "sum" of the money or quantity column, grouped by region).
 Reply {{"op": "none"}} if the question is not about these tables.
 Reply {{"op": "unsupported"}} if it needs a calculation this format cannot express, such as a ratio or a growth rate."""
 

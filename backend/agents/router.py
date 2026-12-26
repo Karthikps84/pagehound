@@ -56,13 +56,13 @@ class RouterAgent(BaseAgent):
         return [f for f in self._known_files_fn() if Path(f).stem.lower() in q or f.lower() in q]
 
     def classify_keywords(self, question: str) -> str | None:
-        q = question.lower()
+        q, versus = re.subn(r"\bcompared (?:to|with)\b", "versus", question.lower())
         for route, kws in _KEYWORDS.items():
             if any(kw in q for kw in kws):
                 return route
         if _IMAGE_RE.search(q):
             return "image"
-        return None
+        return "qa" if versus else None  # "how much did it grow compared to 2024?" wants a figure
 
     def classify(self, question: str, use_llm_fallback: bool = True) -> dict:
         route = self.classify_keywords(question)

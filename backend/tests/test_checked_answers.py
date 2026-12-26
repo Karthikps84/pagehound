@@ -88,3 +88,26 @@ def test_reflection_only_runs_where_the_normal_path_would_run_it(monkeypatch, wh
 def test_unchanged_text_from_the_reflector_is_not_reported_as_revised():
     s = system([0.2, 0.2], reflector=Reflector(revised=LONG_ANSWER))
     assert finalize(s)["revised"] is False
+
+
+@pytest.mark.parametrize("answer, checked", [
+    ("I don't know. The documents do not mention a share price.", False),
+    ("I couldn't find that in your document.", False),
+    ("I don't know the exact date, but sales rose sharply.", True),
+])
+def test_a_plain_i_dont_know_is_not_fact_checked(answer, checked):
+    from agents.verifier import VerifierAgent
+
+    agent = VerifierAgent.__new__(VerifierAgent)
+    agent.min_overlap = config.VERIFY_MIN_OVERLAP
+    calls = []
+    agent.llm_check = lambda *a: calls.append(a) or "none"
+    result = agent.verify(answer, "Apples were picked in August.", ["a.pdf"], force_llm_check=True)
+    assert bool(calls) is checked and (result["confidence"] is not None) is checked
+
+
+def test_a_greeting_needs_no_search_or_model():
+    system = MultiAgentSystem.__new__(MultiAgentSystem)  # anything that searched or called a model would fail
+    for hello in ("hi", "Hello there!", "thanks"):
+        assert system.ask(hello, memory=MemoryAgent())["sources"] == []
+    assert system._greeting_result("hi, what was revenue?", None, MemoryAgent()) is None
