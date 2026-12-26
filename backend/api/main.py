@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 import config
+from orchestration.nvidia_retry import is_model_busy
 from utils.logger import get_logger
 from utils.uploads import resolve_data_file, safe_filename, save_upload_bytes
 
@@ -162,6 +163,15 @@ def _finish(result: dict, docs=None) -> dict:
     return result
 
 
+BUSY = "The AI model is busy right now. Please try again in a moment."
+
+
+def _failed(exc: Exception) -> HTTPException:
+    if is_model_busy(exc):
+        return HTTPException(status_code=503, detail=BUSY, headers={"Retry-After": "10"})
+    return HTTPException(status_code=500, detail="Something went wrong on the server. Please try again.")
+
+
 def _data_dir(system):
     return system.vs_manager.data_dir
 
@@ -305,7 +315,7 @@ def ask(request: AskRequest, user: User = Depends(asking_user)):
         )
     except Exception as exc:
         logger.exception("ask() failed")
-        raise HTTPException(status_code=500, detail="Something went wrong on the server. Please try again.") from exc
+        raise _failed(exc) from exc
     return AskResponse(**_finish(result))
 
 
@@ -356,9 +366,9 @@ def ask_stream(request: AskRequest, user: User = Depends(asking_user)):
                     memory=memory,
                 )
                 yield _sse("done", AskResponse(**_finish(result)).model_dump())
-        except Exception:
+        except Exception as exc:
             logger.exception("ask/stream failed")
-            yield _sse("error", {"detail": "Request failed"})
+            yield _sse("error", {"detail": BUSY if is_model_busy(exc) else "Request failed"})
 
     return StreamingResponse(
         events(),
@@ -387,7 +397,7 @@ async def ask_image(
         )
     except Exception as exc:
         logger.exception("ask/image failed")
-        raise HTTPException(status_code=500, detail="Something went wrong on the server. Please try again.") from exc
+        raise _failed(exc) from exc
     return AskResponse(**_finish(result, docs=[]))
 
 
@@ -404,7 +414,7 @@ async def ask_vision_analysis(
         result = await run_in_threadpool(system.analyze_uploaded_image, image_bytes=image_bytes, memory=memory)
     except Exception as exc:
         logger.exception("ask/vision-analysis failed")
-        raise HTTPException(status_code=500, detail="Something went wrong on the server. Please try again.") from exc
+        raise _failed(exc) from exc
 
     result = _finish(result, docs=[])
     try:

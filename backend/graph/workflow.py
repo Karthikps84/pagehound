@@ -53,6 +53,7 @@ from agents.vision_analysis import VisionAnalysisAgent
 from graph.state import AgentState, SharedAgentState
 from orchestration.cache import CacheConfig, CacheManager, CachedEmbeddings
 from orchestration.model_router import ModelRegistry, TaskModelRouter
+from orchestration import nvidia_retry
 from orchestration.observability import ObservabilityTracker
 from utils.langsmith_setup import setup_langsmith
 from utils.logger import get_logger
@@ -61,6 +62,7 @@ from vectorstore.embeddings import make_embeddings
 from vectorstore.chroma_store import VectorStoreManager
 
 load_dotenv()
+nvidia_retry.install()
 logger = get_logger("workflow")
 
 API_KEY = os.getenv("NVIDIA_API_KEY")
